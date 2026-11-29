@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gear · Gillbert</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/base.css" />
+  <link rel="stylesheet" href="./assets/topbar.css" />
+  <script src="./assets/settings.js"></script>
+  <script src="./assets/season.js"></script>
+  <link rel="stylesheet" href="./assets/gear.css" />
+</head>
+<body class="layout-open">
+  <div class="container">
+    <header class="topbar" id="topbar"></header>
+    <script src="./assets/topbar.js"></script>
+
+    <div class="page-head">
+      <span class="page-head-tile" aria-hidden="true"><img class="tipup-ico" src="./assets/tipup-icon.svg" alt="" /></span>
+      <div>
+        <p class="page-head-label">The crew</p>
+        <h1>Gear</h1>
+      </div>
+    </div>
+
+    <div id="loadingState">
+      <div class="loading-indicator">
+        <div class="fishing-animation">🎣<span class="bobber">●</span></div>
+        <p>Loading gear…</p>
+      </div>
+    </div>
+
+    <div id="errorState" class="hidden">
+      <div class="error-card">
+        <p class="error-icon">⚠️</p>
+        <p id="errorMsg">Unable to load gear. Please check your connection and try again.</p>
+        <button id="retryBtn" class="primary-button">🔄 Try Again</button>
+      </div>
+    </div>
+
+    <div id="listState" class="hidden">
+      <!-- Search, owner filter, Stats and Add: the same controls as the Anglers page -->
+      <div class="controls">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search tip-ups..."
+               title="Search by name, owner, model, color or setup" autocomplete="off" />
+        <div class="filter-row">
+          <div class="status-filter" id="ownerFilter"></div>
+          <div class="gear-list-actions">
+            <a href="./gear-stats.html" class="secondary-button button-small button-raised" id="statsBtn">📊 Stats</a>
+            <a href="./gear-edit.html" class="secondary-button button-small button-raised" id="addBtn">＋ Add Tip-up</a>
+          </div>
+        </div>
+      </div>
+
+      <section class="gear-section" aria-labelledby="activeHead">
+        <h2 class="gear-section-head" id="activeHead">
+          <span>Tip-ups · <span id="activeCount">0</span></span>
+        </h2>
+        <div class="gear-card-grid" id="activeList"></div>
+        <p class="gear-empty hidden" id="activeEmpty">No tip-ups yet. Add the first one, and its setup after.</p>
+      </section>
+
+      <section class="gear-section hidden" id="retiredSection" aria-labelledby="retiredHead">
+        <h2 class="gear-section-head" id="retiredHead"><span>Retired · <span id="retiredCount">0</span></span></h2>
+        <div class="gear-card-grid" id="retiredList"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="./assets/config.js"></script>
+  <script src="./assets/admin.js"></script>
+  <script src="./assets/gear-common.js"></script>
+  <script src="./assets/gear.js"></script>
+</body>
+</html>
