@@ -50,6 +50,16 @@ const BODIES_OF_WATER_DNR_SEARCH_URL = API_BASE + "bodies-of-water/dnr-search";
 const ANGLERS_GET_URL  = API_BASE + "anglers/get";
 const ANGLERS_SAVE_URL = API_BASE + "anglers/save";
 
+const GEAR_GET_URL        = API_BASE + "gear/get";
+const GEAR_SAVE_URL       = API_BASE + "gear/save";
+const GEAR_SETUP_SAVE_URL = API_BASE + "gear/setup-save";
+const GEAR_TAGS_URL       = API_BASE + "gear/tags";      // admin: every tag and its uses
+const GEAR_TAG_SAVE_URL   = API_BASE + "gear/tag-save";  // admin: rename, hide, merge, delete a tag
+const GEAR_STATS_URL      = API_BASE + "gear/stats";     // fish by tip-up, bait and setup part
+const GEAR_PHOTO_SAS_URL    = API_BASE + "gear/photo-sas";    // where to upload a setup photo
+const GEAR_PHOTO_SAVE_URL   = API_BASE + "gear/photo-save";   // make its copies, put it on the setup
+const GEAR_PHOTO_REMOVE_URL = API_BASE + "gear/photo-remove"; // take it off
+
 // Banner on every page of every non-production copy of the site, so it's never
 // mistaken for the live one. It says which kind of copy this is; tapping it opens
 // the admin Under the Hood page. It's a fixed strip with space reserved above the

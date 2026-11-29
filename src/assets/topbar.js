@@ -32,6 +32,7 @@
         <div class="tray-label">Your setup</div>
         <a href="./notifications.html"><span class="tray-ico">🔔</span><span><b>Catch notifications</b><span>Get a buzz when someone logs a catch</span></span></a>
         <a href="./me.html"><span class="tray-ico">👤</span><span><b>My profile</b><span>Your photo and login</span></span></a>
+        <a href="./gear.html"><span class="tray-ico"><img class="tipup-ico" src="./assets/tipup-icon.svg" alt="" /></span><span><b>Gear</b><span>Everyone's tip-ups and their setups</span></span></a>
       </div>
       <div class="tray">
         <div class="tray-label">About Gillbert</div>
@@ -44,6 +45,7 @@
           <a href="./anglers-listing.html"><span class="tray-ico">🎣</span><span><b>Anglers</b><span>Records, aliases and logins</span></span></a>
           <a href="./bodies-of-water-listing.html"><span class="tray-ico">💧</span><span><b>Bodies of water</b><span>Lakes and their DNR links</span></span></a>
           <a href="./fish-species-listing.html"><span class="tray-ico">🐟</span><span><b>Fish species</b><span>Names and DNR details</span></span></a>
+          <a href="./gear-tags.html"><span class="tray-ico">🏷️</span><span><b>Gear tags</b><span>Merge, rename or hide setup and bait choices</span></span></a>
           <a href="./media.html"><span class="tray-ico">🗂️</span><span><b>Media</b><span>Uploads, thumbnails, conversions and storage</span></span></a>
           <a href="./under-the-hood.html"><span class="tray-ico">🏗️</span><span><b>Under the hood</b><span>Servers and versions</span></span></a>
           <a href="./settings.html"><span class="tray-ico">⚙️</span><span><b>Settings</b><span>Season, welcome line, Remember when</span></span></a>

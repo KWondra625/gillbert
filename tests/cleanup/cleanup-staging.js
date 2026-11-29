@@ -4,9 +4,9 @@
 //   npm run cleanup -- --apply  removes it
 //
 // Two steps, because the app can delete files but not rows:
-//   1. Files: media on test catches and test anglers' profile photos are deleted through
-//      the app's own endpoints (catch-media/delete, anglers/delete-photo), which remove
-//      the stored file as well as the row.
+//   1. Files: media on test catches, test anglers' profile photos and test tip-ups' setup
+//      photos are deleted through the app's own endpoints (catch-media/delete,
+//      anglers/delete-photo, gear/photo-remove), which remove the stored files as well.
 //   2. Rows: test catches, anglers, species and bodies of water are deleted with SQL on
 //      the Staging database over SSH, in one transaction, and the id sequences are reset
 //      so the next real catch number follows on with no gap (scripts/reset_table_ids.sql).
@@ -14,7 +14,8 @@
 // "Test" means (see support/test-data.js): anglers, species and bodies of water named
 // "E2E Test …"; chat sessions whose id contains "e2e-test-" (Ask Gillbert and Catch Chat
 // tests set it), with their conversations and chat memory; and catches whose notes carry
-// [E2E Test], that belong to a test angler, or that a test chat logged. Nothing else.
+// [E2E Test], that belong to a test angler, or that a test chat logged; tip-ups and gear tags
+// named "E2E Test …" (with their setups and history). Nothing else.
 //
 // Settings come from tests/.env (git-ignored; see .env.example): STAGING_SSH, STAGING_SSH_HOSTNAME,
 // PG_CONTAINER, PG_USER, PG_DB. It refuses to run without them.
@@ -64,6 +65,18 @@ const ROWS = {
   fish_species: TEST_NAME,
   bodies_of_water: TEST_NAME,
 };
+// Gear (tip-ups and their tags), once its tables exist on the server. A tip-up's versions and
+// history go with it (ON DELETE CASCADE), so only the tip-ups and the tags need listing.
+const GEAR_ROWS = {
+  gear: testName('display_name'),
+  // Case-insensitive: Catch Chat's AI can re-case a test bait ("e2e test chat bait …")
+  gear_options: `name ILIKE ${sqlString(`${NAME_PREFIX} %`)}`,
+};
+// A test angler's name on a real gear row (who added a tag, changed a setup, wrote a history
+// line) would block deleting the angler: those become "unknown" first, as a deleted angler would.
+const GEAR_BY_COLUMNS = [['gear', 'created_by_angler_id'], ['gear', 'updated_by_angler_id'],
+  ['gear_options', 'created_by_angler_id'], ['gear_setups', 'created_by_angler_id'],
+  ['gear_setups', 'updated_by_angler_id'], ['gear_history', 'by_angler_id']];
 
 async function main() {
   console.log(`${APPLY ? 'APPLYING' : 'DRY RUN (add --apply to remove)'} · API ${config.N8N_BASE_URL} · DB ${SSH} ${PG_CONTAINER}/${PG_DB}\n`);
@@ -80,9 +93,19 @@ async function main() {
   const anglers = (Array.isArray(anglerData) ? anglerData : Object.values(anglerData).find(Array.isArray) || []);
   const photos = anglers.filter(a => isTestName(a.name) && a.profilePhotoReadUrl);
 
-  console.log(`Files: ${media.length} media on ${testCatches.length} test catch(es), ${photos.length} test angler photo(s)`);
+  // Setup photos (gear stage 3), on any version of a test tip-up
+  const hasGear = psql(`SELECT to_regclass('public.gear') IS NOT NULL;`) === 't';
+  const hasSetupPhotos = hasGear && psql(`SELECT count(*) FROM information_schema.columns
+    WHERE table_name = 'gear_setups' AND column_name = 'photo_viewing_url';`) === '1';
+  const setupPhotos = !hasSetupPhotos ? [] : psql(`SELECT DISTINCT g.id, s.photo_blob_path FROM gear g
+    JOIN gear_setups s ON s.gear_id = g.id WHERE ${GEAR_ROWS.gear} AND s.photo_blob_path IS NOT NULL ORDER BY 1, 2;`)
+    .split('\n').filter(Boolean).map(l => l.split(' | '));
+
+  console.log(`Files: ${media.length} media on ${testCatches.length} test catch(es), ${photos.length} test angler photo(s), `
+    + `${setupPhotos.length} test setup photo(s)`);
   for (const m of media) console.log(`  media ${m.id}  ${m.catchNumber}  ${m.contentType}  ${m.blobPath}`);
   for (const a of photos) console.log(`  photo  angler ${a.id} "${a.name}"`);
+  for (const [gearId, path] of setupPhotos) console.log(`  setup photo  tip-up ${gearId}  ${path}`);
   if (APPLY) {
     // A delete can fail. If its file is already gone, the row step below can still remove
     // the row. If the file is still in storage, removing the row would orphan it, so stop
@@ -96,6 +119,41 @@ async function main() {
     };
     for (const m of media) await attempt(`media ${m.id}`, 'catch-media/delete', { mediaId: m.id }, m.readUrl);
     for (const a of photos) await attempt(`photo of angler ${a.id}`, 'anglers/delete-photo', { anglerId: a.id }, a.profilePhotoReadUrl);
+    // gear/photo-remove takes the photo off a tip-up's CURRENT setup and deletes its files once no
+    // other version shows it. So, one photo at a time: put it on the current version only (SQL,
+    // test tip-ups only, back in service so the remove isn't refused), then remove it through the app.
+    for (const gearId of [...new Set(setupPhotos.map(([g]) => Number(g)))]) {
+      const tried = new Set();
+      for (let i = 0; i < 20; i++) {
+        const [path, readUrl] = (psql(`SELECT photo_blob_path, photo_read_url FROM gear_setups
+          WHERE gear_id = ${gearId} AND photo_blob_path IS NOT NULL ORDER BY version_no DESC LIMIT 1;`) || '').split(' | ');
+        if (!path) break;
+        if (tried.has(path)) {
+          // Its remove failed but the file is already gone (else we'd have stopped): let the row go
+          psql(`UPDATE gear_setups SET photo_blob_path = NULL, photo_read_url = NULL, photo_thumbnail_url = NULL,
+                  photo_viewing_url = NULL WHERE gear_id = ${gearId} AND photo_blob_path = ${sqlString(path)};`);
+          continue;
+        }
+        tried.add(path);
+        psql(`BEGIN;
+          UPDATE gear SET status = 'Active' WHERE id = ${gearId} AND ${GEAR_ROWS.gear};
+          UPDATE gear_setups s SET photo_blob_path = src.photo_blob_path, photo_read_url = src.photo_read_url,
+                 photo_thumbnail_url = src.photo_thumbnail_url, photo_viewing_url = src.photo_viewing_url
+            FROM (SELECT * FROM gear_setups WHERE gear_id = ${gearId} AND photo_blob_path = ${sqlString(path)} LIMIT 1) src
+           WHERE s.id = (SELECT id FROM gear_setups WHERE gear_id = ${gearId} ORDER BY version_no DESC LIMIT 1);
+          UPDATE gear_setups SET photo_blob_path = NULL, photo_read_url = NULL, photo_thumbnail_url = NULL, photo_viewing_url = NULL
+           WHERE gear_id = ${gearId} AND photo_blob_path = ${sqlString(path)}
+             AND id <> (SELECT id FROM gear_setups WHERE gear_id = ${gearId} ORDER BY version_no DESC LIMIT 1);
+          COMMIT;`);
+        const before = stillStored.length;
+        await attempt(`setup photo ${path}`, 'gear/photo-remove', { gearId }, readUrl);
+        if (stillStored.length > before) break;
+        // The workflow's file delete is best effort, so check the original really went: a file
+        // left under gear/<id>/ would later look like the next tip-up's (the id is reused).
+        const left = await fetch(readUrl, { method: 'HEAD' }).then(r => r.status, () => 'unreachable');
+        if (left !== 404) { stillStored.push(`setup photo ${path} (still there after the remove: ${left})`); break; }
+      }
+    }
     if (stillStored.length) {
       console.error(`\nStopped before removing any rows: these files are still in storage, and removing`
         + ` their rows would leave them orphaned. Run cleanup again later.\n  ${stillStored.join('\n  ')}`);
@@ -105,21 +163,27 @@ async function main() {
   }
 
   // ── 2. Rows, with SQL ─────────────────────────────────────────────────
+  const rows = hasGear ? { ...ROWS, ...GEAR_ROWS } : ROWS;
   // Leftover media rows go first (their files are handled above), then catches, then
   // test chats (catches point at conversations), then the lookups the catches pointed at. Any real catch still pointing at a test record
   // makes the delete fail, and the whole transaction rolls back.
-  const report = Object.entries(ROWS)
+  const report = Object.entries(rows)
     .map(([table, where]) => `SELECT '${table}', count(*), coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM ${table} WHERE ${where};`)
     .join('\n');
   const deletes = `
     DELETE FROM catch_media WHERE catch_id IN (SELECT id FROM catches WHERE ${ROWS.catches});
     DELETE FROM catches WHERE ${ROWS.catches};
+    ${hasGear ? `DELETE FROM gear WHERE ${GEAR_ROWS.gear};
+    DELETE FROM gear_options WHERE ${GEAR_ROWS.gear_options};` : ''}
     DELETE FROM conversations WHERE ${ROWS.conversations};
     DELETE FROM chat_messages WHERE ${ROWS.chat_messages};
+    ${hasGear ? GEAR_BY_COLUMNS.map(([t, c]) =>
+      `UPDATE ${t} SET ${c} = NULL WHERE ${c} IN (SELECT id FROM anglers WHERE ${ROWS.anglers});`).join('\n    ') : ''}
     DELETE FROM anglers WHERE ${ROWS.anglers};
     DELETE FROM fish_species WHERE ${ROWS.fish_species};
     DELETE FROM bodies_of_water WHERE ${ROWS.bodies_of_water};
-    ${['anglers', 'bodies_of_water', 'catches', 'catch_media', 'fish_species', 'conversations', 'chat_messages'].map(t =>
+    ${['anglers', 'bodies_of_water', 'catches', 'catch_media', 'fish_species', 'conversations', 'chat_messages',
+       ...(hasGear ? ['gear', 'gear_options', 'gear_setups', 'gear_history'] : [])].map(t =>
       `SELECT setval('${t}_id_seq', COALESCE((SELECT MAX(id) FROM ${t}), 1), (SELECT MAX(id) FROM ${t}) IS NOT NULL);`).join('\n    ')}`;
 
   console.log('\nRows (table | count | ids):');
