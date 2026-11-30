@@ -96,7 +96,7 @@ async function main() {
   // Setup photos (gear stage 3), on any version of a test tip-up
   const hasGear = psql(`SELECT to_regclass('public.gear') IS NOT NULL;`) === 't';
   const hasSetupPhotos = hasGear && psql(`SELECT count(*) FROM information_schema.columns
-    WHERE table_name = 'gear_setups' AND column_name = 'photo_viewing_url';`) === '1';
+    WHERE table_schema = 'public' AND table_name = 'gear_setups' AND column_name = 'photo_viewing_url';`) === '1';
   const setupPhotos = !hasSetupPhotos ? [] : psql(`SELECT DISTINCT g.id, s.photo_blob_path FROM gear g
     JOIN gear_setups s ON s.gear_id = g.id WHERE ${GEAR_ROWS.gear} AND s.photo_blob_path IS NOT NULL ORDER BY 1, 2;`)
     .split('\n').filter(Boolean).map(l => l.split(' | '));
