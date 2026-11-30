@@ -187,8 +187,12 @@ function getCatchNumberFromUrl() {
 // "&from=…" to pass to pages that link back here (Upload Media, Edit), so returning keeps the
 // back button pointed where the visitor came from
 function fromSuffix() {
-  const from = new URLSearchParams(window.location.search).get('from');
-  return from ? `&from=${encodeURIComponent(from)}` : '';
+  const params = new URLSearchParams(window.location.search);
+  const from = params.get('from');
+  if (!from) return '';
+  // Chat History also names the chat, so the way back lands on it
+  const chat = from === 'chats' && params.get('chat');
+  return `&from=${encodeURIComponent(from)}${chat ? `&chat=${encodeURIComponent(chat)}` : ''}`;
 }
 
 function setupBackNavigation() {
@@ -216,6 +220,13 @@ function setupBackNavigation() {
       href: './ask-gillbert.html',
       topLabel: 'Ask Gillbert',
       bottomText: '← Back to Ask Gillbert',
+    },
+    // Chat History (admin): back to the chat that logged this catch, when the link names it
+    'chats': {
+      href: /^(catch_conversation_|ask_gillbert_conversation_)[A-Za-z0-9-]{0,100}$/.test(params.get('chat') || '')
+        ? `./chats.html?key=${encodeURIComponent(params.get('chat'))}` : './chats.html',
+      topLabel: 'Chat History',
+      bottomText: '← Back to the chat',
     },
   };
 

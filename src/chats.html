@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chat History · Gillbert</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/base.css" />
+  <link rel="stylesheet" href="./assets/topbar.css" />
+  <script src="./assets/settings.js"></script>
+  <script src="./assets/season.js"></script>
+  <link rel="stylesheet" href="./assets/chats.css" />
+</head>
+<!-- One page for the list and a chat (?key=…). Phones show one or the other; wide screens show
+     both side by side (chats.js). -->
+<body class="layout-open">
+  <div class="container chats-container">
+    <header class="topbar" id="topbar"></header>
+    <script src="./assets/topbar.js"></script>
+
+    <div class="page-head">
+      <span class="page-head-tile" aria-hidden="true">🗨️</span>
+      <div>
+        <p class="page-head-label">Admin</p>
+        <h1>Chat History</h1>
+      </div>
+    </div>
+
+    <div id="loadingState">
+      <div class="loading-indicator">
+        <div class="fishing-animation">🎣<span class="bobber">●</span></div>
+        <p>Loading chats…</p>
+      </div>
+    </div>
+
+    <div id="errorState" class="hidden">
+      <div class="error-card">
+        <p class="error-icon">⚠️</p>
+        <p id="errorMsg">Unable to load chats. Please check your connection and try again.</p>
+        <button id="retryBtn" class="primary-button">🔄 Try Again</button>
+      </div>
+    </div>
+
+    <div id="readyState" class="hidden">
+      <div class="refresh-bar">
+        <button type="button" id="refreshBtn" class="refresh-btn">↻ Refresh</button>
+        <span id="refreshCountdown" class="refresh-countdown" aria-live="off"></span>
+      </div>
+
+      <div class="chats-split" id="chatsSplit">
+        <section class="chats-list-pane" id="listPane" aria-label="Chats">
+          <p class="chats-intro">Every Catch Chat and Ask Gillbert conversation, newest first.</p>
+          <div class="status-filter" id="typeFilter"></div>
+          <select id="anglerFilter" class="angler-filter" aria-label="Angler"></select>
+          <div id="chatList" class="chat-list"></div>
+          <p id="emptyState" class="empty-state hidden">No chats match.</p>
+        </section>
+
+        <section class="chat-pane" id="chatPane" aria-label="Chat">
+          <div id="chatPlaceholder" class="chat-placeholder">Pick a chat to read it here.</div>
+          <div id="chatLoading" class="chat-placeholder hidden">Loading the chat…</div>
+          <div id="chatError" class="chat-placeholder chat-placeholder--error hidden"></div>
+          <article id="chatView" class="chat-view hidden">
+            <header class="chat-head" id="chatHead"></header>
+            <div class="chat-bubbles" id="chatBubbles"></div>
+          </article>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.15/dist/purify.min.js"></script>
+  <script src="./assets/config.js"></script>
+  <script src="./assets/admin.js"></script>
+  <script src="./assets/date-format.js"></script>
+  <script src="./assets/chats.js"></script>
+</body>
+</html>

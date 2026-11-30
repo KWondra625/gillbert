@@ -1,0 +1,297 @@
+// Layer 1, read-only: the admin Chat History page (chats.html), with made-up chats.
+// The two chat endpoints are answered here, so every outcome shows up whatever Staging holds:
+// a Catch Chat that logged one catch, one that logged two, one still open, one left open, one
+// that ended without a catch; an Ask Gillbert chat going now and an old one with no times.
+const { test, expect, unlockAdmin } = require('../support/fixtures');
+
+const WIDE = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 844 };
+const ago = mins => new Date(Date.now() - mins * 60_000).toISOString();
+
+const CHATS = [
+  { key: 'catch_conversation_LIVE1', type: 'catch', anglerId: 2, anglerName: 'Brian K', startedAt: ago(4), lastAt: ago(1),
+    messages: 4, turns: 2, first: 'Got one on the north flag', step: 'collecting_required_details', catches: [], status: 'open' },
+  { key: 'ask_gillbert_conversation_ask-live', type: 'ask', anglerId: 1, anglerName: 'Kurt W', startedAt: ago(9), lastAt: ago(2),
+    messages: 2, turns: 1, first: "Who's leading the walleye race?", step: null, catches: [], status: 'active' },
+  { key: 'catch_conversation_ONE', type: 'catch', anglerId: 2, anglerName: 'Brian K', startedAt: ago(300), lastAt: ago(296),
+    messages: 6, turns: 3, first: 'Caught a 28 inch pike on grass lake!', step: 'confirmed_ready_to_log',
+    catches: [{ id: 146, catchNumber: 'Catch 26-146' }], status: 'logged' },
+  { key: 'catch_conversation_TWO', type: 'catch', anglerId: 1, anglerName: 'Kurt W', startedAt: ago(2000), lastAt: ago(1990),
+    messages: 10, turns: 5, first: 'Two walleyes off the same hole', step: 'confirmed_ready_to_log',
+    catches: [{ id: 147, catchNumber: 'Catch 26-147' }, { id: 148, catchNumber: 'Catch 26-148' }], status: 'logged' },
+  { key: 'catch_conversation_LEFT', type: 'catch', anglerId: 3, anglerName: 'Matt R', startedAt: ago(3000), lastAt: ago(2998),
+    messages: 2, turns: 1, first: 'Got one!', step: 'collecting_required_details', catches: [], status: 'left_open' },
+  { key: 'catch_conversation_ENDED', type: 'catch', anglerId: 3, anglerName: 'Matt R', startedAt: ago(4000), lastAt: ago(3995),
+    messages: 4, turns: 2, first: 'Never mind, it got away', step: 'collecting_required_details', catches: [], status: 'ended' },
+  { key: 'ask_gillbert_conversation_old', type: 'ask', anglerId: null, anglerName: null, startedAt: null, lastAt: null,
+    messages: 2, turns: 1, first: 'How many catches are in the record books?', step: null, catches: [], status: 'idle' },
+];
+
+const MESSAGES = {
+  catch_conversation_ONE: [
+    { role: 'angler', at: ago(300), text: 'Caught a 28 inch pike on grass lake!' },
+    { role: 'gillbert', at: ago(300), text: 'Grass Lake! Nice. What depth, and which tip-up?', step: 'collecting_optional_details',
+      picked: { fish_species_raw: 'Northern Pike', length_in_raw: 28, body_of_water_raw: 'Grass Lake', water_depth_ft_raw: null, notes_raw: '' } },
+    { role: 'angler', at: ago(298), text: '12 feet\nKW 24-01' },
+    { role: 'gillbert', at: ago(298), text: 'Got it. Log it?', step: 'requesting_permission_to_log_catch',
+      picked: { fish_species_raw: 'Northern Pike', length_in_raw: 28, body_of_water_raw: 'Grass Lake', water_depth_ft_raw: 12, tip_up_raw: 'KW 24-01' } },
+    { role: 'angler', at: ago(296), text: 'yes' },
+    { role: 'gillbert', at: ago(296), text: 'Logged! Catch 26-146 is in the book', step: 'confirmed_ready_to_log', picked: {} },
+  ],
+  ask_gillbert_conversation_old: [
+    { role: 'angler', at: null, text: 'How many catches are in the record books?' },
+    { role: 'gillbert', at: null, text: 'There are **146** catches. The latest is Catch 26-146.\n\n- Pike: 40\n- Bass: 60' },
+  ],
+};
+
+// Answers the two chat endpoints. calls counts the list loads (for the auto-refresh test).
+async function mockChats(page, chats = CHATS) {
+  const calls = { list: 0, get: [] };
+  await page.route(url => url.pathname.endsWith('/gillbert/chats/list'), route => {
+    calls.list += 1;
+    return route.fulfill({ json: { success: true, chats } });
+  });
+  await page.route(url => url.pathname.endsWith('/gillbert/chats/get'), route => {
+    const key = new URL(route.request().url()).searchParams.get('key');
+    calls.get.push(key);
+    const chat = chats.find(c => c.key === key);
+    return route.fulfill({ json: chat
+      ? { success: true, chat, messages: MESSAGES[key] || [{ role: 'angler', at: chat.startedAt, text: chat.first }] }
+      : { success: false, message: "That chat wasn't found. It may have been removed." } });
+  });
+  return calls;
+}
+
+test('chats.html turns away a visitor who isn\'t admin', async ({ page }) => {
+  await mockChats(page);
+  await page.goto('chats.html');
+  await expect(page.locator('#errorMsg')).toHaveText("You don't have permission to access this page.");
+});
+
+test('the admin tray links to Chat History', async ({ page }) => {
+  await unlockAdmin(page);
+  await page.goto('whats-new.html');
+  await page.locator('#shackOpen').click();
+  await expect(page.locator('#adminSection a[href="./chats.html"]')).toContainText('Chat history');
+});
+
+test.describe('the list', () => {
+  test('shows every chat with its outcome, newest first', async ({ page }) => {
+    await page.setViewportSize(WIDE);
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    const items = page.locator('#chatList .chat-item');
+    await expect(items).toHaveCount(CHATS.length);
+    const tags = await items.locator('.tag').allTextContents();
+    expect(tags).toEqual(['🟢 Open now', '🟢 Active now', '✅ Catch 26-146', '✅ 2 catches', 'Not logged',
+      'Ended, nothing logged', '🤖 Ask Gillbert']);
+    await expect(items.nth(2)).toContainText('Brian K');
+    await expect(items.nth(2)).toContainText('🎣 Catch Chat');
+    await expect(items.nth(2)).toContainText('4 min · 6 messages');
+    await expect(items.nth(2)).toContainText('“Caught a 28 inch pike on grass lake!”');
+    await expect(items.nth(6)).toContainText('Unknown angler');
+    await expect(items.nth(6)).toContainText('Time not recorded');
+  });
+
+  test('filters by chat type and by angler, with counts', async ({ page }) => {
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    const items = page.locator('#chatList .chat-item');
+    await expect(page.locator('#typeFilter')).toContainText('All (7)');
+    await expect(page.locator('#typeFilter')).toContainText('🎣 Catch Chat (5)');
+    await expect(page.locator('#typeFilter')).toContainText('🤖 Ask Gillbert (2)');
+
+    await page.locator('#typeFilter .status-filter-btn[data-type="ask"]').click();
+    await expect(items).toHaveCount(2);
+    await page.locator('#typeFilter .status-filter-btn[data-type=""]').click();
+    await page.locator('#anglerFilter').selectOption({ label: 'Matt R' });
+    await expect(items).toHaveCount(2);
+    await expect(page.locator('#typeFilter')).toContainText('🤖 Ask Gillbert (0)');
+    await page.locator('#anglerFilter').selectOption({ label: 'Unknown angler' });
+    await expect(items).toHaveCount(1);
+  });
+});
+
+test.describe('a chat on a phone', () => {
+  test('opens on its own page with a way back to the list', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    await expect(page.locator('#chatPane')).toBeHidden();
+    await page.locator('#chatList .chat-item[data-key="catch_conversation_ONE"]').click();
+
+    await expect(page).toHaveURL(/chats\.html\?key=catch_conversation_ONE$/);
+    await expect(page.locator('#listPane')).toBeHidden();
+    await expect(page.locator('#chatView')).toBeVisible();
+    await expect(page.locator('#topbarBack')).toHaveAttribute('href', './chats.html');
+    await expect(page.locator('#topbarBack')).toContainText('Chat History');
+  });
+
+  test('shows what was said, who said it, and what Gillbert picked up', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlockAdmin(page);
+    const calls = await mockChats(page);
+    await page.goto('chats.html?key=catch_conversation_ONE');
+    await expect(page.locator('.chat-title')).toHaveText('Brian K · 🎣 Catch Chat');
+    await expect(page.locator('.chat-sub')).toContainText('6 messages');
+    expect(calls.list, 'the phone view of a chat loads no list').toBe(0);
+
+    const rows = page.locator('#chatBubbles .bubble-row');
+    await expect(rows).toHaveCount(6);
+    await expect(rows.nth(0)).toHaveClass(/bubble-row--angler/);
+    await expect(rows.nth(1)).toHaveClass(/bubble-row--gillbert/);
+    await expect(rows.nth(2).locator('.bubble')).toHaveText('12 feetKW 24-01');           // line break kept
+    await expect(rows.nth(0).locator('.bubble-time')).toBeVisible();
+
+    const picked = rows.nth(3).locator('details.picked');
+    await picked.locator('summary').click();
+    await expect(picked.locator('dl')).toContainText('SpeciesNorthern Pike');
+    await expect(picked.locator('dl')).toContainText('Length28 in');
+    await expect(picked.locator('dl')).toContainText('Depth12 ft');
+    await expect(picked.locator('dl')).toContainText('Tip-upKW 24-01');
+    await expect(picked).toContainText('Next: asking to log it');
+    // Only what was picked up shows: empty values are left out
+    await expect(rows.nth(1).locator('dl')).not.toContainText('Depth');
+    await expect(rows.nth(1).locator('dl')).not.toContainText('Notes');
+
+    const link = rows.nth(5).locator('a.chat-catch-link');
+    await expect(link).toHaveAttribute('href',
+      './catch-details.html?catchNumber=Catch%2026-146&from=chats&chat=catch_conversation_ONE');
+  });
+});
+
+test.describe('outcomes', () => {
+  const cases = [
+    ['catch_conversation_ONE', ['✅ Logged as Catch 26-146 →']],
+    ['catch_conversation_TWO', ['Logged 2 catches:', '✅ Catch 26-147 →', '✅ Catch 26-148 →']],
+    ['catch_conversation_LIVE1', ['🟢 Open now', 'no catch logged yet']],
+    ['catch_conversation_LEFT', ['No catch logged · left open while Gillbert was asking for the must-haves']],
+    ['catch_conversation_ENDED', ['No catch logged · the chat ended']],
+    ['ask_gillbert_conversation_ask-live', ['🟢 Active now · last message 2 min ago']],
+  ];
+  for (const [key, texts] of cases) {
+    test(`${key.replace(/_conversation_/, ' ')}: ${texts[0]}`, async ({ page }) => {
+      await unlockAdmin(page);
+      await mockChats(page);
+      await page.goto(`chats.html?key=${key}`);
+      for (const t of texts) await expect(page.locator('#chatHead')).toContainText(t);
+    });
+  }
+
+  test('two catches link to each one, and back comes to this chat', async ({ page }) => {
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html?key=catch_conversation_TWO');
+    const links = page.locator('#chatHead a.outcome-catch');
+    await expect(links).toHaveCount(2);
+    await expect(links.nth(1)).toHaveAttribute('href',
+      './catch-details.html?catchNumber=Catch%2026-148&from=chats&chat=catch_conversation_TWO');
+  });
+});
+
+test('an old Ask Gillbert chat: no times, and its replies as formatted text', async ({ page }) => {
+  await unlockAdmin(page);
+  await mockChats(page);
+  await page.goto('chats.html?key=ask_gillbert_conversation_old');
+  await expect(page.locator('.chat-title')).toHaveText('Unknown angler · 🤖 Ask Gillbert');
+  await expect(page.locator('.chat-sub')).toContainText('Time not recorded');
+  await expect(page.locator('#chatBubbles .bubble-time')).toHaveCount(0);
+  const reply = page.locator('#chatBubbles .bubble-row--gillbert .bubble');
+  await expect(reply.locator('strong')).toHaveText('146');
+  await expect(reply.locator('li')).toHaveCount(2);
+  await expect(reply.locator('a.chat-catch-link')).toHaveText('Catch 26-146');
+  await expect(page.locator('#chatBubbles details.picked')).toHaveCount(0);
+});
+
+test('a chat link that isn\'t found says so', async ({ page }) => {
+  await unlockAdmin(page);
+  await mockChats(page);
+  await page.goto('chats.html?key=catch_conversation_GONE');
+  await expect(page.locator('#chatError')).toHaveText("That chat wasn't found. It may have been removed.");
+});
+
+test.describe('wide screens', () => {
+  test('show the list and the chat side by side; picking one swaps the chat and the address', async ({ page }) => {
+    await page.setViewportSize(WIDE);
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    await expect(page.locator('#listPane')).toBeVisible();
+    await expect(page.locator('#chatPlaceholder')).toHaveText('Pick a chat to read it here.');
+
+    await page.locator('#chatList .chat-item[data-key="catch_conversation_ONE"]').click();
+    await expect(page).toHaveURL(/key=catch_conversation_ONE$/);
+    await expect(page.locator('.chat-title')).toHaveText('Brian K · 🎣 Catch Chat');
+    await expect(page.locator('#listPane')).toBeVisible();
+    await expect(page.locator('#chatList .chat-item.current')).toHaveAttribute('data-key', 'catch_conversation_ONE');
+    await expect(page.locator('#topbarBack')).toBeHidden();
+
+    await page.locator('#chatList .chat-item[data-key="catch_conversation_TWO"]').click();
+    await expect(page.locator('.chat-title')).toHaveText('Kurt W · 🎣 Catch Chat');
+    await page.goBack();
+    await expect(page.locator('.chat-title')).toHaveText('Brian K · 🎣 Catch Chat');
+  });
+});
+
+test.describe('refresh', () => {
+  test('counts down and refreshes every 30 seconds while a chat is still going', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize(WIDE);
+    await unlockAdmin(page);
+    const calls = await mockChats(page);
+    await page.goto('chats.html');
+    await expect(page.locator('#chatList .chat-item')).toHaveCount(CHATS.length);
+    expect(calls.list).toBe(1);
+
+    // The installed clock still ticks on its own, so only the shape of the countdown is checked
+    await page.clock.runFor(5_000);
+    await expect(page.locator('#refreshCountdown')).toHaveText(/^Auto-refresh in ([1-9]|1\d|2[0-5])s$/);
+    await page.clock.runFor(26_000);
+    await expect.poll(() => calls.list).toBe(2);
+  });
+
+  test('stays still when nothing is going, and the button refreshes', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize(WIDE);
+    await unlockAdmin(page);
+    const calls = await mockChats(page, CHATS.filter(c => !['open', 'active'].includes(c.status)));
+    await page.goto('chats.html');
+    await expect(page.locator('#chatList .chat-item')).toHaveCount(CHATS.length - 2);
+    await page.clock.runFor(65_000);
+    await expect(page.locator('#refreshCountdown')).toHaveText('');
+    expect(calls.list).toBe(1);
+
+    await page.locator('#refreshBtn').click();
+    await expect.poll(() => calls.list).toBe(2);
+  });
+
+  test('an open chat refreshes too, and waits while you scroll up to read', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await unlockAdmin(page);
+    const long = { ...CHATS[0], messages: 40 };
+    MESSAGES[long.key] = Array.from({ length: 40 }, (_, i) =>
+      ({ role: i % 2 ? 'gillbert' : 'angler', at: ago(4), text: `Message ${i + 1}` }));
+    const calls = await mockChats(page, [long]);
+    await page.goto(`chats.html?key=${long.key}`);
+    await expect(page.locator('#chatBubbles .bubble-row')).toHaveCount(40);
+
+    await page.clock.runFor(31_000);
+    await expect.poll(() => calls.get.length).toBe(2);
+
+    await page.locator('#chatPane').evaluate(p => { p.scrollTop = 0; });
+    await page.clock.runFor(2_000);
+    await expect(page.locator('#refreshCountdown')).toHaveText('Auto-refresh paused while you read');
+    await page.clock.runFor(40_000);
+    expect(calls.get.length).toBe(2);
+  });
+});
+
+test('a catch opened from a chat goes back to that chat', async ({ page }) => {
+  await page.goto('catch-details.html?catchNumber=Catch%2099-999&from=chats&chat=catch_conversation_ONE');
+  await expect(page.locator('#topbarBack')).toHaveAttribute('href', './chats.html?key=catch_conversation_ONE');
+  await expect(page.locator('#topbarBack')).toContainText('Chat History');
+});
