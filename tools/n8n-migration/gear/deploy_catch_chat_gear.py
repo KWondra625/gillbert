@@ -7,6 +7,8 @@ Two workflows change:
     - New "Get Gear Names" (before the AI Agent, every turn): the active tip-ups with their owners,
       and the bait choices, as two short lists for the prompt.
     - AI Agent: the prompt gets a GEAR section (STATE still comes from "Set Conversation Id");
+      "Postgres Chat Memory" names "Set Conversation Id" for its key too (it read $json, which
+      is now Get Gear Names' output: without this, every chat shares one blank memory key);
       the system message learns tip_up_raw and bait_raw: when to ask (hard-water months only),
       how to match a tip-up (only names on the list), and to mention both in the recap.
       The output schema gets the two fields.
@@ -59,6 +61,11 @@ LIMIT 1;"""
 # The agent's per-turn text: STATE as before (now named, since "Get Gear Names" sits in between),
 # plus the gear lists and whether to ask about them (hard water = November to March, by catch date,
 # like the site's season.js)
+# Chat memory is keyed by the conversation id. Its key used to read $json (the agent's input,
+# then "Set Conversation Id"); with "Get Gear Names" in between, $json no longer has the id and
+# every chat's messages landed under one blank key. Name the node instead, as the text does.
+OLD_MEMORY_KEY = "=catch_conversation_{{ $json.conversation_id }}"
+NEW_MEMORY_KEY = "=catch_conversation_{{ $('Set Conversation Id').first().json.conversation_id }}"
 OLD_TEXT_STATE = "{{ JSON.stringify($json, null, 2) }}"
 NEW_TEXT_STATE = "{{ JSON.stringify($('Set Conversation Id').item.json, null, 2) }}"
 OLD_TEXT_TAIL = "USER_MESSAGE:"
@@ -195,6 +202,7 @@ def plan_chat(live):
     replace_in(agent, ["options", "systemMessage"], PROMPT_FIELDS_OLD, PROMPT_FIELDS_NEW)
     replace_in(agent, ["options", "systemMessage"], PROMPT_GATE2_OLD, PROMPT_GATE2_NEW)
     replace_in(agent, ["options", "systemMessage"], PROMPT_GATE3_OLD, PROMPT_GATE3_NEW)
+    replace_in(node(nodes, "Postgres Chat Memory"), ["sessionKey"], OLD_MEMORY_KEY, NEW_MEMORY_KEY)
 
     parser = node(nodes, "Structured Output Parser")
     schema = json.loads(parser["parameters"]["inputSchema"])
