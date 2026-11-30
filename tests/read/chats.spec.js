@@ -152,7 +152,7 @@ test.describe('a chat on a phone', () => {
     await expect(picked.locator('dl')).toContainText('Length28 in');
     await expect(picked.locator('dl')).toContainText('Depth12 ft');
     await expect(picked.locator('dl')).toContainText('Tip-upKW 24-01');
-    await expect(picked).toContainText('Next: asking to log it');
+    await expect(picked).toContainText('Where it stood: asking to log it');
     // Only what was picked up shows: empty values are left out
     await expect(rows.nth(1).locator('dl')).not.toContainText('Depth');
     await expect(rows.nth(1).locator('dl')).not.toContainText('Notes');
@@ -237,6 +237,23 @@ test.describe('wide screens', () => {
 });
 
 test.describe('refresh', () => {
+  test('reading a finished chat: the list still refreshes, the chat stays put', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await unlockAdmin(page);
+    const calls = await mockChats(page);
+    await page.goto('chats.html?key=catch_conversation_ONE');
+    await expect(page.locator('.chat-title')).toHaveText('Brian K · 🎣 Catch Chat');
+    await page.locator('#chatPane').evaluate(p => { p.scrollTop = 0; });
+    await page.clock.runFor(31_000);
+    await expect.poll(() => calls.list).toBe(2);
+    expect(calls.get).toEqual(['catch_conversation_ONE']);
+    await expect(page.locator('#refreshCountdown')).not.toHaveText('Auto-refresh paused while you read');
+
+    await page.locator('#refreshBtn').click();
+    await expect.poll(() => calls.get.length).toBe(2);
+  });
+
   test('counts down and refreshes every 30 seconds while a chat is still going', async ({ page }) => {
     await page.clock.install();
     await page.setViewportSize(WIDE);

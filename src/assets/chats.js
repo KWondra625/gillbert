@@ -257,7 +257,7 @@ function pickedHtml(m) {
   if (!rows.length && !step) return '';
   return `<details class="picked"><summary>What Gillbert picked up</summary>
       ${rows.length ? `<dl>${rows.join('')}</dl>` : '<p>Nothing yet.</p>'}
-      ${step ? `<p class="picked-step">Next: ${esc(step)}</p>` : ''}
+      ${step ? `<p class="picked-step">Where it stood: ${esc(step)}</p>` : ''}
     </details>`;
 }
 
@@ -348,21 +348,27 @@ async function ensureList() {
 
 // Something on screen is still going
 function isLive() {
-  if (currentKey && currentChat && LIVE.has(currentChat.chat.status)) return true;
+  if (chatIsLive()) return true;
   return listShown() && chats.some(c => LIVE.has(c.status));
 }
 
-function readingPaused() {
-  return !!currentKey && !!currentChat && !readerAtBottom();
+// The open chat is still going (only then does a refresh reload it, or wait while you read it)
+function chatIsLive() {
+  return !!currentKey && !!currentChat && LIVE.has(currentChat.chat.status);
 }
 
-async function refresh() {
+function readingPaused() {
+  return chatIsLive() && !readerAtBottom();
+}
+
+// manual: the Refresh button, which reloads the open chat too, live or not
+async function refresh(manual) {
   if (refreshing) return;
   refreshing = true;
   el.refreshBtn.disabled = true;
   try {
     if (listShown()) await loadList();
-    if (currentKey) await loadChat(true);
+    if (currentKey && (manual === true || chatIsLive())) await loadChat(true);
     el.refreshCountdown.classList.remove('refresh-failed');
   } catch (err) {
     console.error('Refresh failed:', err);
@@ -422,7 +428,7 @@ async function load() {
 }
 
 el.retryBtn.addEventListener('click', load);
-el.refreshBtn.addEventListener('click', refresh);
+el.refreshBtn.addEventListener('click', () => refresh(true));
 
 el.typeFilter.addEventListener('click', e => {
   const b = e.target.closest('.status-filter-btn');
