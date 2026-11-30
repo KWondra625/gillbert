@@ -52,7 +52,18 @@
         <section class="chats-list-pane" id="listPane" aria-label="Chats">
           <p class="chats-intro">Every Catch Chat and Ask Gillbert conversation, newest first.</p>
           <div class="status-filter" id="typeFilter"></div>
-          <select id="anglerFilter" class="angler-filter" aria-label="Angler"></select>
+          <!-- The same angler picker as the Catches page -->
+          <div class="filter-bar">
+            <div class="filter-chip-wrapper">
+              <button type="button" class="filter-chip" id="anglerChip" aria-haspopup="listbox">
+                <span>👤</span>
+                <span class="filter-chip-label">Angler</span>
+                <span class="filter-chip-value" id="anglerChipValue"></span>
+                <span class="filter-chip-arrow">▾</span>
+              </button>
+              <div class="filter-chip-dropdown" id="anglerDropdown" role="listbox"></div>
+            </div>
+          </div>
           <div id="chatList" class="chat-list"></div>
           <p id="emptyState" class="empty-state hidden">No chats match.</p>
         </section>

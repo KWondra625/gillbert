@@ -51,7 +51,8 @@ test('the admin page lists both chats under the angler, as they stand', async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await unlockAdmin(page);
   await page.goto('chats.html');
-  await page.locator('#anglerFilter').selectOption({ label: ANGLER });
+  await page.locator('#anglerChip').click();
+  await page.locator('#anglerDropdown .filter-option', { hasText: ANGLER }).click();
   const items = page.locator('#chatList .chat-item');
   await expect(items).toHaveCount(2);
 

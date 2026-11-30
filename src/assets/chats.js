@@ -20,7 +20,7 @@ const REFRESH_SECONDS = 30;
 const LIVE = new Set(['open', 'active']);
 
 const el = Object.fromEntries(['errorMsg', 'retryBtn', 'refreshBtn', 'refreshCountdown', 'typeFilter',
-  'anglerFilter', 'chatList', 'emptyState', 'chatPlaceholder', 'chatLoading', 'chatError', 'chatView',
+  'anglerChip', 'anglerChipValue', 'anglerDropdown', 'chatList', 'emptyState', 'chatPlaceholder', 'chatLoading', 'chatError', 'chatView',
   'chatHead', 'chatBubbles', 'chatPane'].map(id => [id, document.getElementById(id)]));
 
 const TYPES = [['', 'All'], ['catch', '🎣 Catch Chat'], ['ask', '🤖 Ask Gillbert']];
@@ -183,9 +183,28 @@ function renderFilters() {
   const names = new Map();
   chats.forEach(c => names.set(anglerKey(c), anglerName(c)));
   if (anglerFilter && !names.has(anglerFilter)) anglerFilter = '';
-  const options = [...names].sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || a[1].localeCompare(b[1]));
-  el.anglerFilter.innerHTML = `<option value="">All anglers</option>`
-    + options.map(([k, name]) => `<option value="${esc(k)}"${k === anglerFilter ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  const options = [['', 'All Anglers'],
+    ...[...names].sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || a[1].localeCompare(b[1]))];
+  el.anglerDropdown.innerHTML = options.map(([k, name]) => `
+    <div class="filter-option${k === anglerFilter ? ' selected' : ''}" role="option" data-value="${esc(k)}">
+      <span class="filter-option-check">${k === anglerFilter ? '✓' : ''}</span><span>${esc(name)}</span>
+    </div>`).join('');
+  el.anglerChip.classList.toggle('active', !!anglerFilter);
+  el.anglerChipValue.textContent = anglerFilter ? `: ${names.get(anglerFilter)}` : '';
+}
+
+// The angler picker opens like the Catches page's: a menu floating under the chip
+function closeAnglerMenu() {
+  el.anglerDropdown.classList.remove('open');
+  el.anglerChip.classList.remove('open');
+}
+
+function openAnglerMenu() {
+  const rect = el.anglerChip.getBoundingClientRect();
+  el.anglerDropdown.style.top = `${rect.bottom + 6}px`;
+  el.anglerDropdown.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 230))}px`;
+  el.anglerDropdown.classList.add('open');
+  el.anglerChip.classList.add('open');
 }
 
 function renderList() {
@@ -233,14 +252,14 @@ function headWhen(c) {
 function outcomeHtml(c) {
   if (c.type === 'ask') {
     return c.status === 'active'
-      ? `<p class="outcome outcome--live">🟢 Active now · last message ${esc(agoText(c.lastAt))}</p>` : '';
+      ? `<p class="outcome outcome--live"><span class="live-dot" aria-hidden="true"></span>Active now · last message ${esc(agoText(c.lastAt))}</p>` : '';
   }
   if (c.status === 'logged') {
     const links = c.catches.map(k => `<a class="outcome-catch" href="${esc(catchHref(k.catchNumber, c.key))}">✅ ${c.catches.length === 1 ? 'Logged as ' : ''}${esc(k.catchNumber)} →</a>`).join('');
     return `<div class="outcome outcome--logged">${c.catches.length > 1 ? `<span>Logged ${c.catches.length} catches:</span>` : ''}${links}</div>`;
   }
   if (c.status === 'open') {
-    return `<p class="outcome outcome--live">🟢 Open now · last message ${esc(agoText(c.lastAt))} · no catch logged yet</p>`;
+    return `<p class="outcome outcome--live"><span class="live-dot" aria-hidden="true"></span>Open now · last message ${esc(agoText(c.lastAt))} · no catch logged yet</p>`;
   }
   if (c.status === 'ended') return `<p class="outcome outcome--quiet">No catch logged · the chat ended</p>`;
   const step = stepText(c.step);
@@ -439,12 +458,27 @@ el.typeFilter.addEventListener('click', e => {
   renderList();
 });
 
-el.anglerFilter.addEventListener('change', () => {
-  anglerFilter = el.anglerFilter.value;
+el.anglerChip.addEventListener('click', e => {
+  e.stopPropagation();
+  if (el.anglerDropdown.classList.contains('open')) closeAnglerMenu();
+  else openAnglerMenu();
+});
+
+el.anglerDropdown.addEventListener('click', e => {
+  const opt = e.target.closest('.filter-option');
+  if (!opt) return;
+  e.stopPropagation();
+  anglerFilter = opt.dataset.value;
+  closeAnglerMenu();
   rememberFilters();
   renderFilters();
   renderList();
 });
+
+document.addEventListener('click', closeAnglerMenu);
+// It floats in place, so a scroll would leave it behind: close it instead
+document.getElementById('listPane').addEventListener('scroll', closeAnglerMenu);
+window.addEventListener('scroll', closeAnglerMenu, { passive: true });
 
 el.chatList.addEventListener('click', e => {
   const a = e.target.closest('.chat-item');

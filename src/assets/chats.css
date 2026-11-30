@@ -102,16 +102,106 @@ body.chats-reading .chats-list-pane { display: none; }
   color: var(--gb-accent-700);
 }
 
-.angler-filter {
-  background: rgba(255, 255, 255, 0.95);
-  border: 0;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  color: var(--gb-ink-2);
-  font-family: inherit;
-  font-size: 14px;
+/* The angler picker: the Catches page's filter chip and its floating menu (catches-listing.css) */
+.filter-bar {
+  display: flex;
+  gap: 8px;
   margin-bottom: 12px;
-  padding: 9px 10px;
+}
+
+.filter-chip {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 24px;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 9px 15px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.filter-chip:hover {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: white;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+}
+
+.filter-chip.active {
+  background: white;
+  border-color: white;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+  color: var(--gb-accent);
+}
+
+.filter-chip-value { font-weight: 400; }
+.filter-chip.active .filter-chip-value { font-weight: 700; }
+
+.filter-chip-arrow {
+  font-size: 10px;
+  opacity: 0.75;
+  transition: transform 0.2s;
+}
+
+.filter-chip.open .filter-chip-arrow {
+  transform: rotate(180deg);
+}
+
+.filter-chip-dropdown {
+  animation: filterDropIn 0.15s ease-out;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  display: none;
+  max-height: 280px;
+  min-width: 210px;
+  overflow-y: auto;
+  position: fixed;
+  z-index: 9999;
+}
+
+.filter-chip-dropdown.open {
+  display: block;
+}
+
+@keyframes filterDropIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.filter-option {
+  align-items: center;
+  border-bottom: 1px solid #f5f5f5;
+  color: #444;
+  cursor: pointer;
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+  padding: 11px 16px;
+  transition: background 0.15s;
+}
+
+.filter-option:last-child { border-bottom: none; }
+.filter-option:hover { background: var(--gb-accent-soft); }
+
+.filter-option.selected {
+  background: var(--gb-accent-soft);
+  color: var(--gb-accent);
+  font-weight: 600;
+}
+
+.filter-option-check {
+  color: var(--gb-accent);
+  flex-shrink: 0;
+  font-weight: 700;
+  text-align: center;
+  width: 16px;
 }
 
 /* ── List ────────────────────────────────────────────────────────── */
@@ -254,7 +344,28 @@ body.chats-reading .chats-list-pane { display: none; }
   color: #1f7a45;
 }
 
-.outcome--live  { background: #dff7e6; color: #11703a; }
+.outcome--live  { background: var(--gb-accent-75); color: var(--gb-accent-700); }
+
+/* Live (open / active) is blue with a pulsing dot; green stays for "logged" */
+.live-dot {
+  animation: livePulse 1.6s ease-in-out infinite;
+  background: var(--gb-accent-700);
+  border-radius: 50%;
+  display: inline-block;
+  height: 9px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  width: 9px;
+}
+
+@keyframes livePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(26, 117, 209, 0.55); }
+  50%      { box-shadow: 0 0 0 6px rgba(26, 117, 209, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+}
 .outcome--open  { background: #fff2d6; color: #8a5a00; }
 .outcome--quiet { background: var(--gb-line-soft); color: var(--gb-ink-3); }
 

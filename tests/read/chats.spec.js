@@ -106,11 +106,21 @@ test.describe('the list', () => {
     await page.locator('#typeFilter .status-filter-btn[data-type="ask"]').click();
     await expect(items).toHaveCount(2);
     await page.locator('#typeFilter .status-filter-btn[data-type=""]').click();
-    await page.locator('#anglerFilter').selectOption({ label: 'Matt R' });
+    await page.locator('#anglerChip').click();
+    await page.locator('#anglerDropdown .filter-option', { hasText: 'Matt R' }).click();
     await expect(items).toHaveCount(2);
+    await expect(page.locator('#anglerChip')).toHaveClass(/active/);
+    await expect(page.locator('#anglerChipValue')).toHaveText(': Matt R');
+    await expect(page.locator('#anglerDropdown')).toBeHidden();
     await expect(page.locator('#typeFilter')).toContainText('🤖 Ask Gillbert (0)');
-    await page.locator('#anglerFilter').selectOption({ label: 'Unknown angler' });
+    await page.locator('#anglerChip').click();
+    await expect(page.locator('#anglerDropdown .filter-option.selected')).toContainText('✓Matt R');
+    await page.locator('#anglerDropdown .filter-option', { hasText: 'Unknown angler' }).click();
     await expect(items).toHaveCount(1);
+    await page.locator('#anglerChip').click();
+    await page.locator('#anglerDropdown .filter-option', { hasText: 'All Anglers' }).click();
+    await expect(items).toHaveCount(7);
+    await expect(page.locator('#anglerChip')).not.toHaveClass(/active/);
   });
 });
 
@@ -167,10 +177,10 @@ test.describe('outcomes', () => {
   const cases = [
     ['catch_conversation_ONE', ['✅ Logged as Catch 26-146 →']],
     ['catch_conversation_TWO', ['Logged 2 catches:', '✅ Catch 26-147 →', '✅ Catch 26-148 →']],
-    ['catch_conversation_LIVE1', ['🟢 Open now', 'no catch logged yet']],
+    ['catch_conversation_LIVE1', ['Open now', 'no catch logged yet']],
     ['catch_conversation_LEFT', ['No catch logged · left open while Gillbert was asking for the must-haves']],
     ['catch_conversation_ENDED', ['No catch logged · the chat ended']],
-    ['ask_gillbert_conversation_ask-live', ['🟢 Active now · last message 2 min ago']],
+    ['ask_gillbert_conversation_ask-live', ['Active now · last message 2 min ago']],
   ];
   for (const [key, texts] of cases) {
     test(`${key.replace(/_conversation_/, ' ')}: ${texts[0]}`, async ({ page }) => {
