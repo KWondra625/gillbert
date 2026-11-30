@@ -40,8 +40,11 @@ function getCatchNumberFromUrl() {
 // The catch page's back button goes where you came from (?from=list etc.); pass it through
 // so Edit → Save/Cancel doesn't reset it to Home. The catch page allowlists values.
 function catchDetailsUrl(catchNumber) {
-  const from = new URLSearchParams(window.location.search).get('from');
-  return `./catch-details.html?catchNumber=${encodeURIComponent(catchNumber)}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
+  const params = new URLSearchParams(window.location.search);
+  const from = params.get('from');
+  const chat = from === 'chats' && params.get('chat');   // Chat History: back to that chat
+  return `./catch-details.html?catchNumber=${encodeURIComponent(catchNumber)}`
+    + `${from ? `&from=${encodeURIComponent(from)}` : ''}${chat ? `&chat=${encodeURIComponent(chat)}` : ''}`;
 }
 
 // ── Load catch + lookups ─────────────────────────────────────────────────────

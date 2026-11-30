@@ -43,6 +43,7 @@ const STEP_TEXT = {
 };
 
 let chats = [];
+let listLoaded = false;
 let typeFilter = '';
 let anglerFilter = '';
 let currentKey = new URLSearchParams(location.search).get('key') || '';
@@ -52,10 +53,7 @@ let refreshing = false;
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, m => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
+const esc = chatEscape;   // chat-render.js
 
 // n8n may wrap a single object in an array
 function unwrap(raw) {
@@ -72,13 +70,13 @@ function chatHref(key) {
   return `./chats.html?key=${encodeURIComponent(key)}`;
 }
 
-function catchHref(catchNumber, key) {
-  return `./catch-details.html?catchNumber=${encodeURIComponent(catchNumber)}&from=chats&chat=${encodeURIComponent(key)}`;
+// What a catch link carries so the catch page's Back returns to this chat
+function backTo(key) {
+  return `from=chats&chat=${encodeURIComponent(key)}`;
 }
 
-function linkifyCatchNumbers(html, key) {
-  return html.replace(/\bCatch\s+\d{2,}-\d+\b/gi,
-    m => `<a class="chat-catch-link" href="${esc(catchHref(m, key))}">${m}</a>`);
+function catchHref(catchNumber, key) {
+  return `./catch-details.html?catchNumber=${encodeURIComponent(catchNumber)}&${backTo(key)}`;
 }
 
 function toDate(iso) {
@@ -202,13 +200,16 @@ function closeAnglerMenu() {
 function openAnglerMenu() {
   const rect = el.anglerChip.getBoundingClientRect();
   el.anglerDropdown.style.top = `${rect.bottom + 6}px`;
-  el.anglerDropdown.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 230))}px`;
   el.anglerDropdown.classList.add('open');
   el.anglerChip.classList.add('open');
+  // Under the chip, kept on screen however wide the longest name makes it
+  const width = el.anglerDropdown.offsetWidth;
+  el.anglerDropdown.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
 }
 
 function renderList() {
   const rows = chats.filter(c => (!typeFilter || c.type === typeFilter) && (!anglerFilter || anglerKey(c) === anglerFilter));
+  el.emptyState.textContent = 'No chats match.';
   el.emptyState.classList.toggle('hidden', rows.length > 0);
   el.chatList.innerHTML = rows.map(c => {
     const [cls, tag] = outcomeTag(c);
@@ -226,6 +227,7 @@ async function loadList() {
   const data = await getJson(CHATS_LIST_URL);
   if (data.success === false) throw new Error(data.message || 'list failed');
   chats = Array.isArray(data.chats) ? data.chats : [];
+  listLoaded = true;
   renderFilters();
   renderList();
 }
@@ -282,9 +284,10 @@ function pickedHtml(m) {
 
 function bubbleHtml(m, c) {
   const mine = m.role === 'angler';
-  const body = !mine && c.type === 'ask'
-    ? DOMPurify.sanitize(linkifyCatchNumbers(marked.parse(m.text || ''), c.key))   // sanitize last
-    : linkifyCatchNumbers(esc(m.text || ''), c.key).replace(/\n/g, '<br>');
+  // The same rendering as the live chat pages (chat-render.js)
+  const body = mine ? renderChatPlainText(m.text, backTo(c.key))
+    : c.type === 'ask' ? renderAskReply(m.text, backTo(c.key))
+    : renderCatchChatReply(m.text, backTo(c.key));
   const at = toDate(m.at);
   return `<div class="bubble-row bubble-row--${mine ? 'angler' : 'gillbert'}">
       <div class="bubble${!mine && c.type === 'ask' ? ' bubble--md' : ''}">${body}</div>
@@ -295,6 +298,9 @@ function bubbleHtml(m, c) {
 
 function renderChat() {
   const { chat: c, messages } = currentChat;
+  // A refresh redraws the bubbles: keep any "What Gillbert picked up" that was open, open
+  const open = new Set([...el.chatBubbles.querySelectorAll('.bubble-row')]
+    .map((row, i) => (row.querySelector('details.picked[open]') ? i : -1)).filter(i => i >= 0));
   el.chatHead.innerHTML = `
     <h2 class="chat-title">${esc(anglerName(c))} · ${TYPE_ICON[c.type]} ${TYPE_NAME[c.type]}</h2>
     <p class="chat-sub">${esc(headWhen(c))} · ${c.messages} message${c.messages === 1 ? '' : 's'}</p>
@@ -302,6 +308,10 @@ function renderChat() {
   el.chatBubbles.innerHTML = messages.length
     ? messages.map(m => bubbleHtml(m, c)).join('')
     : '<p class="chat-empty">No messages.</p>';
+  el.chatBubbles.querySelectorAll('.bubble-row').forEach((row, i) => {
+    const d = row.querySelector('details.picked');
+    if (d && open.has(i)) d.open = true;
+  });
   showChatPart('chatView');
 }
 
@@ -326,6 +336,7 @@ async function loadChat(quiet) {
   try {
     data = await getJson(`${CHAT_GET_URL}?key=${encodeURIComponent(key)}`);
   } catch (err) {
+    if (key !== currentKey) return;                     // another chat was picked meanwhile
     if (quiet) throw err;
     console.error('Failed to load chat:', err);
     el.chatError.textContent = 'Unable to load this chat. Please check your connection and try again.';
@@ -349,18 +360,25 @@ async function loadChat(quiet) {
 // shared, and Back works). Phones follow the link to the chat's own page.
 function openChat(key, push) {
   currentKey = key;
+  currentChat = null;   // so nothing is judged by the previous chat while this one loads
   if (push) history.pushState({ key }, '', key ? chatHref(key) : './chats.html');
   applyLayout();
   el.chatList.querySelectorAll('.chat-item').forEach(a => a.classList.toggle('current', a.dataset.key === key));
   secondsLeft = REFRESH_SECONDS;
-  if (listShown() && !chats.length) ensureList();
+  if (listShown() && !listLoaded) ensureList();
   loadChat(false);
 }
 
 // The phone view of a chat loads no list; it's needed once the list shows (Back, or a wider screen)
 async function ensureList() {
   recallFilters();
-  try { await loadList(); } catch (err) { console.error('Failed to load chats:', err); }
+  try {
+    await loadList();
+  } catch (err) {
+    console.error('Failed to load chats:', err);
+    el.emptyState.textContent = 'Unable to load chats. Tap Refresh to try again.';
+    el.emptyState.classList.remove('hidden');
+  }
 }
 
 // ── Refresh ─────────────────────────────────────────────────────────────
@@ -389,6 +407,7 @@ async function refresh(manual) {
     if (listShown()) await loadList();
     if (currentKey && (manual === true || chatIsLive())) await loadChat(true);
     el.refreshCountdown.classList.remove('refresh-failed');
+    el.refreshCountdown.textContent = '';
   } catch (err) {
     console.error('Refresh failed:', err);
     el.refreshCountdown.textContent = "Couldn't refresh. Trying again shortly.";
@@ -413,8 +432,10 @@ function tick() {
   }
   secondsLeft -= 1;
   if (secondsLeft <= 0) { refresh(); return; }
-  el.refreshCountdown.classList.remove('refresh-failed');
-  el.refreshCountdown.textContent = `Auto-refresh in ${secondsLeft}s`;
+  // A failed refresh keeps saying so until the next try
+  if (!el.refreshCountdown.classList.contains('refresh-failed')) {
+    el.refreshCountdown.textContent = `Auto-refresh in ${secondsLeft}s`;
+  }
 }
 
 // ── Start ───────────────────────────────────────────────────────────────
@@ -476,6 +497,8 @@ el.anglerDropdown.addEventListener('click', e => {
 });
 
 document.addEventListener('click', closeAnglerMenu);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAnglerMenu(); });
+window.addEventListener('resize', closeAnglerMenu);
 // It floats in place, so a scroll would leave it behind: close it instead
 document.getElementById('listPane').addEventListener('scroll', closeAnglerMenu);
 window.addEventListener('scroll', closeAnglerMenu, { passive: true });
@@ -495,7 +518,7 @@ window.addEventListener('popstate', () => {
 // Turning a tablet or resizing across the line: the phone view of a chat has no list loaded yet
 WIDE.addEventListener('change', () => {
   applyLayout();
-  if (listShown() && !chats.length) ensureList();
+  if (listShown() && !listLoaded) ensureList();
 });
 
 load();

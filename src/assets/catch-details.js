@@ -223,7 +223,7 @@ function setupBackNavigation() {
     },
     // Chat History (admin): back to the chat that logged this catch, when the link names it
     'chats': {
-      href: /^(catch_conversation_|ask_gillbert_conversation_)[A-Za-z0-9-]{0,100}$/.test(params.get('chat') || '')
+      href: /^(catch_conversation_|ask_gillbert_conversation_)[A-Za-z0-9-]{1,100}$/.test(params.get('chat') || '')
         ? `./chats.html?key=${encodeURIComponent(params.get('chat'))}` : './chats.html',
       topLabel: 'Chat History',
       bottomText: '← Back to the chat',

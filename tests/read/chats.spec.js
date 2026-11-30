@@ -36,7 +36,7 @@ const MESSAGES = {
     { role: 'gillbert', at: ago(298), text: 'Got it. Log it?', step: 'requesting_permission_to_log_catch',
       picked: { fish_species_raw: 'Northern Pike', length_in_raw: 28, body_of_water_raw: 'Grass Lake', water_depth_ft_raw: 12, tip_up_raw: 'KW 24-01' } },
     { role: 'angler', at: ago(296), text: 'yes' },
-    { role: 'gillbert', at: ago(296), text: 'Logged! Catch 26-146 is in the book', step: 'confirmed_ready_to_log', picked: {} },
+    { role: 'gillbert', at: ago(296), text: 'Logged! **Catch 26-146** is in the *book*', step: 'confirmed_ready_to_log', picked: {} },
   ],
   ask_gillbert_conversation_old: [
     { role: 'angler', at: null, text: 'How many catches are in the record books?' },
@@ -45,7 +45,8 @@ const MESSAGES = {
 };
 
 // Answers the two chat endpoints. calls counts the list loads (for the auto-refresh test).
-async function mockChats(page, chats = CHATS) {
+// A test with its own messages passes its own map (never changes the shared one).
+async function mockChats(page, chats = CHATS, messages = MESSAGES) {
   const calls = { list: 0, get: [] };
   await page.route(url => url.pathname.endsWith('/gillbert/chats/list'), route => {
     calls.list += 1;
@@ -56,7 +57,7 @@ async function mockChats(page, chats = CHATS) {
     calls.get.push(key);
     const chat = chats.find(c => c.key === key);
     return route.fulfill({ json: chat
-      ? { success: true, chat, messages: MESSAGES[key] || [{ role: 'angler', at: chat.startedAt, text: chat.first }] }
+      ? { success: true, chat, messages: messages[key] || [{ role: 'angler', at: chat.startedAt, text: chat.first }] }
       : { success: false, message: "That chat wasn't found. It may have been removed." } });
   });
   return calls;
@@ -167,6 +168,9 @@ test.describe('a chat on a phone', () => {
     await expect(rows.nth(1).locator('dl')).not.toContainText('Depth');
     await expect(rows.nth(1).locator('dl')).not.toContainText('Notes');
 
+    // Catch Chat's replies keep the formatting they have on the Catch Chat page
+    await expect(rows.nth(5).locator('strong')).toHaveText('Catch 26-146');
+    await expect(rows.nth(5).locator('em')).toHaveText('book');
     const link = rows.nth(5).locator('a.chat-catch-link');
     await expect(link).toHaveAttribute('href',
       './catch-details.html?catchNumber=Catch%2026-146&from=chats&chat=catch_conversation_ONE');
@@ -300,9 +304,8 @@ test.describe('refresh', () => {
     await page.setViewportSize({ width: 1280, height: 420 });
     await unlockAdmin(page);
     const long = { ...CHATS[0], messages: 40 };
-    MESSAGES[long.key] = Array.from({ length: 40 }, (_, i) =>
-      ({ role: i % 2 ? 'gillbert' : 'angler', at: ago(4), text: `Message ${i + 1}` }));
-    const calls = await mockChats(page, [long]);
+    const calls = await mockChats(page, [long], { [long.key]: Array.from({ length: 40 }, (_, i) =>
+      ({ role: i % 2 ? 'gillbert' : 'angler', at: ago(4), text: `Message ${i + 1}` })) });
     await page.goto(`chats.html?key=${long.key}`);
     await expect(page.locator('#chatBubbles .bubble-row')).toHaveCount(40);
 
@@ -314,6 +317,105 @@ test.describe('refresh', () => {
     await expect(page.locator('#refreshCountdown')).toHaveText('Auto-refresh paused while you read');
     await page.clock.runFor(40_000);
     expect(calls.get.length).toBe(2);
+  });
+});
+
+test.describe('escaping', () => {
+  // The sanitized <img src=x> in the Markdown reply asks for "x" and gets a 404: expected
+  test.use({ allowConsoleErrors: true });
+  test('nothing in a chat runs as code: names, messages and replies are shown as text', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await unlockAdmin(page);
+  const bad = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+  const evil = { ...CHATS[2], key: 'catch_conversation_EVIL', anglerName: `Bad ${bad}`, first: `Hi ${bad}` };
+  const evilAsk = { ...CHATS[6], key: 'ask_gillbert_conversation_evil', first: bad };
+  await mockChats(page, [evil, evilAsk], {
+    [evil.key]: [{ role: 'angler', at: null, text: `typed ${bad}` },
+      { role: 'gillbert', at: null, text: `**reply** ${bad}`, picked: { notes_raw: bad }, step: bad }],
+    [evilAsk.key]: [{ role: 'angler', at: null, text: bad }, { role: 'gillbert', at: null, text: `# Hi\n${bad}` }],
+  });
+  await page.goto('chats.html');
+  await expect(page.locator('#chatList .chat-item')).toHaveCount(2);
+  for (const key of [evil.key, evilAsk.key]) {
+    await page.locator(`#chatList .chat-item[data-key="${key}"]`).click();
+    await expect(page.locator('#chatBubbles .bubble-row')).toHaveCount(2);
+    await page.locator('#chatBubbles details.picked summary').first().click().catch(() => {});
+  }
+  await page.locator('#anglerChip').click();   // the angler names in the menu, too
+  await expect(page.locator('#anglerDropdown')).toContainText('Bad <img src=x');
+  await expect(page.locator('#chatList')).toContainText('<img src=x');
+  // Text stays text; the Markdown path may keep a harmless <img>, but never a handler or a script
+  await expect(page.locator('#chatList img, #anglerDropdown img, #chatHead img, .bubble-row--angler img')).toHaveCount(0);
+  await expect(page.locator('[onerror], #chatList script, #chatView script')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  });
+});
+
+test.describe('getting around', () => {
+  test('browser Back from a chat to the bare list shows the placeholder again', async ({ page }) => {
+    await page.setViewportSize(WIDE);
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    await page.locator('#chatList .chat-item[data-key="catch_conversation_ONE"]').click();
+    await expect(page.locator('.chat-title')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/chats\.html$/);
+    await expect(page.locator('#chatPlaceholder')).toBeVisible();
+    await expect(page.locator('#chatList .chat-item.current')).toHaveCount(0);
+  });
+
+  test('a phone turned wide while reading a chat loads the list beside it', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await unlockAdmin(page);
+    const calls = await mockChats(page);
+    await page.goto('chats.html?key=catch_conversation_ONE');
+    await expect(page.locator('.chat-title')).toBeVisible();
+    expect(calls.list).toBe(0);
+    await page.setViewportSize(WIDE);
+    await expect(page.locator('#chatList .chat-item')).toHaveCount(CHATS.length);
+    await expect(page.locator('#topbarBack')).toBeHidden();
+  });
+
+  test('the filters are kept when the page is opened again', async ({ page }) => {
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    await page.locator('#typeFilter .status-filter-btn[data-type="catch"]').click();
+    await page.locator('#anglerChip').click();
+    await page.locator('#anglerDropdown .filter-option', { hasText: 'Brian K' }).click();
+    await expect(page.locator('#chatList .chat-item')).toHaveCount(2);
+    await page.reload();
+    await expect(page.locator('#chatList .chat-item')).toHaveCount(2);
+    await expect(page.locator('#typeFilter .status-filter-btn.active')).toHaveAttribute('data-type', 'catch');
+    await expect(page.locator('#anglerChipValue')).toHaveText(': Brian K');
+  });
+
+  test('the angler menu closes on a click elsewhere and on Escape', async ({ page }) => {
+    await unlockAdmin(page);
+    await mockChats(page);
+    await page.goto('chats.html');
+    await page.locator('#anglerChip').click();
+    await expect(page.locator('#anglerDropdown')).toBeVisible();
+    await page.locator('.chats-intro').click();
+    await expect(page.locator('#anglerDropdown')).toBeHidden();
+    await page.locator('#anglerChip').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#anglerDropdown')).toBeHidden();
+  });
+});
+
+test.describe('Edit and Upload Media', () => {
+  // The made-up catch doesn't exist, so those pages say so in the console
+  test.use({ allowConsoleErrors: true });
+  test('keep the way back to the chat', async ({ page }) => {
+  // Both build the catch page's address from their own; only that is checked (no catch needed)
+  for (const path of ['edit-catch.html', 'media-upload.html']) {
+    await page.goto(`${path}?catchNumber=Catch%2099-999&from=chats&chat=catch_conversation_ONE`);
+    const url = await page.evaluate(() => catchDetailsUrl('Catch 99-999'));
+    expect(url).toBe('./catch-details.html?catchNumber=Catch%2099-999&from=chats&chat=catch_conversation_ONE');
+    await page.waitForLoadState('networkidle');
+  }
   });
 });
 

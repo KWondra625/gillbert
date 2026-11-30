@@ -24,7 +24,7 @@ import copy, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gear"))
 import deploy_gear_endpoints as G  # noqa: E402  (builder, check; same --apply / --prod flags)
-import deploy_gear_photos as P     # noqa: E402  (put_workflow)
+import deploy_gear_photos as P     # noqa: E402  (create, put_workflow)
 
 PART = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else None
 RESTORE = sys.argv[sys.argv.index("--restore") + 1] if "--restore" in sys.argv else None
@@ -89,15 +89,8 @@ def endpoints():
     tag = next((t for t in G.get("/tags?limit=250")["data"] if t["name"] == G.GILLBERT_TAG), None)
     ids = json.load(open(IDS_FILE, encoding="utf-8")) if os.path.exists(IDS_FILE) else {}
     for wf in built:
-        made = G.write("POST", "/workflows", wf)
-        ids[wf["name"]] = made["id"]
-        json.dump(ids, open(IDS_FILE, "w", encoding="utf-8"), indent=1)   # saved as we go
-        if tag:
-            G.write("PUT", f"/workflows/{made['id']}/tags", [{"id": tag["id"]}])
-        G.write("POST", f"/workflows/{made['id']}/activate")
-        back = G.get(f"/workflows/{made['id']}")
-        print(f"created + published {wf['name']}: {made['id']}, active={back.get('active')}, "
-              f"checks {G.check(back) or 'ok'}")
+        wf_id = P.create(wf, tag, ids, IDS_FILE)
+        print(f"   checks {G.check(G.get(f'/workflows/{wf_id}')) or 'ok'}")
 
 
 def plan_ask(live):

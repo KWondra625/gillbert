@@ -13,7 +13,8 @@
 //
 // "Test" means (see support/test-data.js): anglers, species and bodies of water named
 // "E2E Test …"; chat sessions whose id contains "e2e-test-" (Ask Gillbert and Catch Chat
-// tests set it), with their conversations, chat memory and Ask Gillbert chat records; and catches whose notes carry
+// tests set it), with their conversations, chat memory and Ask Gillbert chat
+// records; and catches whose notes carry
 // [E2E Test], that belong to a test angler, or that a test chat logged; tip-ups and gear tags
 // named "E2E Test …" (with their setups and history). Nothing else.
 //
@@ -62,8 +63,9 @@ const ROWS = {
   conversations: TEST_SESSION,
   // Ask Gillbert keys its messages by the test's chat id. Catch Chat keys them by its own
   // conversation id instead, but every turn it stores carries the chat id in its STATE block.
+  // (Never a key that's only the prefix: a workflow bug once stored every chat under it, real ones too.)
   chat_messages: `${TEST_SESSION} OR session_id IN (SELECT session_id FROM chat_messages
-    WHERE left(session_id, 19) = 'catch_conversation_'
+    WHERE left(session_id, 19) = 'catch_conversation_' AND length(session_id) > 19
       AND message->>'content' LIKE ${sqlString(`%"session_id": "${SESSION_MARKER}%`)})`,
   anglers: TEST_ANGLER,
   fish_species: TEST_NAME,

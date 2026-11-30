@@ -102,107 +102,7 @@ body.chats-reading .chats-list-pane { display: none; }
   color: var(--gb-accent-700);
 }
 
-/* The angler picker: the Catches page's filter chip and its floating menu (catches-listing.css) */
-.filter-bar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.filter-chip {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.18);
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  border-radius: 24px;
-  color: white;
-  cursor: pointer;
-  display: flex;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 6px;
-  padding: 9px 15px;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.filter-chip:hover {
-  background: rgba(255, 255, 255, 0.3);
-  border-color: white;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  transform: translateY(-1px);
-}
-
-.filter-chip.active {
-  background: white;
-  border-color: white;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
-  color: var(--gb-accent);
-}
-
-.filter-chip-value { font-weight: 400; }
-.filter-chip.active .filter-chip-value { font-weight: 700; }
-
-.filter-chip-arrow {
-  font-size: 10px;
-  opacity: 0.75;
-  transition: transform 0.2s;
-}
-
-.filter-chip.open .filter-chip-arrow {
-  transform: rotate(180deg);
-}
-
-.filter-chip-dropdown {
-  animation: filterDropIn 0.15s ease-out;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
-  display: none;
-  max-height: 280px;
-  min-width: 210px;
-  overflow-y: auto;
-  position: fixed;
-  z-index: 9999;
-}
-
-.filter-chip-dropdown.open {
-  display: block;
-}
-
-@keyframes filterDropIn {
-  from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.filter-option {
-  align-items: center;
-  border-bottom: 1px solid #f5f5f5;
-  color: #444;
-  cursor: pointer;
-  display: flex;
-  font-size: 14px;
-  gap: 10px;
-  padding: 11px 16px;
-  transition: background 0.15s;
-}
-
-.filter-option:last-child { border-bottom: none; }
-.filter-option:hover { background: var(--gb-accent-soft); }
-
-.filter-option.selected {
-  background: var(--gb-accent-soft);
-  color: var(--gb-accent);
-  font-weight: 600;
-}
-
-.filter-option-check {
-  color: var(--gb-accent);
-  flex-shrink: 0;
-  font-weight: 700;
-  text-align: center;
-  width: 16px;
-}
+/* The angler picker: filter-chip.css (the same chip and menu as the Catches page) */
 
 /* ── List ────────────────────────────────────────────────────────── */
 
@@ -359,8 +259,8 @@ body.chats-reading .chats-list-pane { display: none; }
 }
 
 @keyframes livePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(26, 117, 209, 0.55); }
-  50%      { box-shadow: 0 0 0 6px rgba(26, 117, 209, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gb-accent-700) 55%, transparent); }
+  50%      { box-shadow: 0 0 0 6px color-mix(in srgb, var(--gb-accent-700) 0%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -419,6 +319,8 @@ body.chats-reading .chats-list-pane { display: none; }
 .chat-catch-link {
   color: #1f7ff0;
   font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .bubble--md p { margin: 0 0 8px; }

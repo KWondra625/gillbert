@@ -10,7 +10,7 @@
 --                              on ADD COLUMN would stamp them all with today), then given its
 --                              default: older messages stay "time unknown".
 --   chat_messages index        on (session_id, id), so one chat reads quickly.
---   ask_gillbert_chats         one row per Ask Gillbert chat: who, started, last message, turns.
+--   ask_gillbert_chats         one row per Ask Gillbert chat: who, started, last message.
 --                              Catch Chat needs none: it already records who and when.
 --   ask_gillbert_chat_seen(key, angler)   called by Ask Gillbert on every turn (bound params).
 --   chat_history_list()        every chat, newest first, for the list.
@@ -29,8 +29,7 @@ CREATE TABLE IF NOT EXISTS ask_gillbert_chats (
     chat_key VARCHAR(255) PRIMARY KEY,            -- the chat_messages.session_id of this chat
     angler_id INT REFERENCES anglers(id) ON DELETE SET NULL,
     started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    last_message_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    turns INT NOT NULL DEFAULT 1
+    last_message_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Ask Gillbert, every turn: SELECT ask_gillbert_chat_seen($1, $2) with the browser's chat id and
@@ -51,7 +50,6 @@ BEGIN
   INSERT INTO ask_gillbert_chats AS c (chat_key, angler_id) VALUES (v_key, v_angler)
   ON CONFLICT (chat_key) DO UPDATE
     SET last_message_at = CURRENT_TIMESTAMP,
-        turns = c.turns + 1,
         angler_id = coalesce(c.angler_id, EXCLUDED.angler_id);
   RETURN true;
 END $$;
@@ -75,11 +73,11 @@ LANGUAGE sql IMMUTABLE AS $$
               ELSE c END
 $$;
 
--- The STATE block of a wrapped Catch Chat message (who, started_at, updatedAt…), or NULL.
+-- The STATE block of a wrapped Catch Chat message (who, started_at, updatedAt…), or NULL. It
+-- ends at its first blank line (indented JSON never has one); other blocks (GEAR) may follow.
 CREATE OR REPLACE FUNCTION chat_catch_state(c text) RETURNS jsonb
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN c LIKE 'STATE:%' AND position(E'\n\nUSER_MESSAGE:' in c) > 0
-              THEN chat_try_jsonb(substr(c, 7, position(E'\n\nUSER_MESSAGE:' in c) - 7)) END
+  SELECT CASE WHEN c LIKE E'STATE:\n%' THEN chat_try_jsonb(split_part(substr(c, 8), E'\n\n', 1)) END
 $$;
 
 -- Timestamp from text, or NULL.
@@ -102,7 +100,9 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
     SELECT id, session_id AS k, created_at, message->>'type' AS typ, message->>'content' AS c
     FROM chat_messages
     WHERE (p_key IS NULL OR session_id = p_key)
-      AND (left(session_id, 19) = 'catch_conversation_' OR left(session_id, 26) = 'ask_gillbert_conversation_')
+      -- a key with nothing after the prefix isn't one chat (a workflow bug once wrote many chats under it)
+      AND ((left(session_id, 19) = 'catch_conversation_' AND length(session_id) > 19)
+        OR (left(session_id, 26) = 'ask_gillbert_conversation_' AND length(session_id) > 26))
   ), agg AS (
     SELECT k,
            CASE WHEN left(k, 19) = 'catch_conversation_' THEN 'catch' ELSE 'ask' END AS kind,
@@ -112,8 +112,7 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
            (array_agg(c ORDER BY id DESC) FILTER (WHERE typ = 'human'))[1] AS last_human,
            (array_agg(c ORDER BY id DESC) FILTER (WHERE typ = 'ai'))[1] AS last_ai,
            -- who: any turn's STATE may carry it (older chats only on some turns)
-           max(substring(c from '"logged_in_angler_id": (\d{1,9})[,
-]')::int) FILTER (WHERE typ = 'human') AS state_angler
+           max(substring(c from E'"logged_in_angler_id": (\\d{1,9})[,\\n}]')::int) FILTER (WHERE typ = 'human') AS state_angler
     FROM m GROUP BY k
   ), x AS (
     SELECT a.*,
@@ -127,7 +126,7 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
            coalesce(cv.logged_in_angler_id, state_angler, ask_angler) AS angler_id,
            CASE WHEN kind = 'catch'
                 THEN coalesce(first_at, cv.started_at, chat_try_ts(s1->>'started_at'))
-                ELSE coalesce(ask_started, first_at) END AS started,
+                ELSE coalesce(first_at, ask_started) END AS started,
            CASE WHEN kind = 'catch'
                 THEN coalesce(last_at, cv.ended_at, chat_try_ts(s2->>'updatedAt'))
                 ELSE coalesce(last_at, ask_last) END AS last_seen
@@ -176,7 +175,7 @@ LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
 DECLARE
   v_chat jsonb;
 BEGIN
-  IF coalesce(p_key, '') !~ '^(catch_conversation_|ask_gillbert_conversation_)[A-Za-z0-9-]{0,100}$' THEN
+  IF coalesce(p_key, '') !~ '^(catch_conversation_|ask_gillbert_conversation_)[A-Za-z0-9-]{1,100}$' THEN
     RETURN jsonb_build_object('success', false, 'message', 'That chat link isn''t right.');
   END IF;
   SELECT chat INTO v_chat FROM chat_history_rows(p_key);
