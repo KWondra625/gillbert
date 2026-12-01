@@ -89,6 +89,23 @@ EXCEPTION WHEN others THEN
   RETURN NULL;
 END $$;
 
+-- The messages chat_history_rows works from: one chat's by its key (straight through the index),
+-- or, with no key, every chat's. Two plain queries on purpose: one query with "no key, or this
+-- key" can't use the index, so a single chat would read the whole table.
+CREATE OR REPLACE FUNCTION chat_history_messages(p_key text) RETURNS TABLE (
+  id int, k text, created_at timestamptz, typ text, c text)
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+BEGIN
+  IF p_key IS NOT NULL THEN
+    RETURN QUERY SELECT m.id, m.session_id::text, m.created_at, m.message->>'type', m.message->>'content'
+      FROM chat_messages m WHERE m.session_id = p_key;
+  ELSE
+    RETURN QUERY SELECT m.id, m.session_id::text, m.created_at, m.message->>'type', m.message->>'content'
+      FROM chat_messages m
+      WHERE left(m.session_id, 19) = 'catch_conversation_' OR left(m.session_id, 26) = 'ask_gillbert_conversation_';
+  END IF;
+END $$;
+
 -- One row per chat with everything the list and a transcript header need. "status":
 --   Catch Chat:   logged (≥1 catch) · ended (finished, nothing logged) · open (active in the last
 --                 30 minutes) · left_open (quiet longer, never finished)
@@ -97,12 +114,10 @@ CREATE OR REPLACE FUNCTION chat_history_rows(p_key text) RETURNS TABLE (
   chat_key text, last_id int, chat jsonb)
 LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   WITH m AS (
-    SELECT id, session_id AS k, created_at, message->>'type' AS typ, message->>'content' AS c
-    FROM chat_messages
-    WHERE (p_key IS NULL OR session_id = p_key)
-      -- a key with nothing after the prefix isn't one chat (a workflow bug once wrote many chats under it)
-      AND ((left(session_id, 19) = 'catch_conversation_' AND length(session_id) > 19)
-        OR (left(session_id, 26) = 'ask_gillbert_conversation_' AND length(session_id) > 26))
+    SELECT * FROM chat_history_messages(p_key)
+    -- a key with nothing after the prefix isn't one chat (a workflow bug once wrote many chats under it)
+    WHERE (left(k, 19) = 'catch_conversation_' AND length(k) > 19)
+       OR (left(k, 26) = 'ask_gillbert_conversation_' AND length(k) > 26)
   ), agg AS (
     SELECT k,
            CASE WHEN left(k, 19) = 'catch_conversation_' THEN 'catch' ELSE 'ask' END AS kind,
@@ -208,6 +223,7 @@ BEGIN
     ALTER FUNCTION chat_typed_text(text) OWNER TO gillbert_fullaccess;
     ALTER FUNCTION chat_catch_state(text) OWNER TO gillbert_fullaccess;
     ALTER FUNCTION chat_try_ts(text) OWNER TO gillbert_fullaccess;
+    ALTER FUNCTION chat_history_messages(text) OWNER TO gillbert_fullaccess;
     ALTER FUNCTION chat_history_rows(text) OWNER TO gillbert_fullaccess;
     ALTER FUNCTION chat_history_list() OWNER TO gillbert_fullaccess;
     ALTER FUNCTION chat_history_get(text) OWNER TO gillbert_fullaccess;
