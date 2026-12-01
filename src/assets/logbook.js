@@ -53,27 +53,12 @@ function renderToday(data) {
 async function headingOut() {
   const msg = document.getElementById('todayMsg');
   msg.textContent = '';
-  if (!(await O.ensureMe())) return;
-  drawMe();
-  const { lakes } = await O.lookups();
-  const lakeId = await new Promise(resolve => {
-    const sheet = O.sheetShell('otLakeSheet', `
-      <div class="ot-sheet-head"><b>Which lake?</b></div>
-      <div class="ot-chips">${lakes.map(l => `<button type="button" class="ot-chip" data-lake="${l.id}">${O.esc(l.name)}</button>`).join('')}</div>
-      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
-    sheet.onclick = e => {
-      const b = e.target.closest('button');
-      if (b && b.dataset.lake) { O.close(sheet); resolve(Number(b.dataset.lake)); }
-      else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { O.close(sheet); resolve(null); }
-    };
-  });
-  if (!lakeId) return;
   try {
-    const r = await O.save(lakeId, undefined, 'start');
-    location.href = O.outingUrl(r.outing.lakeId, r.outing.date);
+    await O.headingOut();
   } catch (err) {
     msg.textContent = err.message;
   }
+  drawMe();
 }
 
 function drawMe() {

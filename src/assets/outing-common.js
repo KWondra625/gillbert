@@ -281,6 +281,28 @@
     });
   }
 
+  // "We're heading out": pick the lake, start today's outing there, go to it. Throws with a
+  // message the page can show; resolves false when closed without picking.
+  async function headingOut() {
+    if (!(await ensureMe())) return false;
+    const { lakes } = await lookups();
+    const lakeId = await new Promise(resolve => {
+      const sheet = sheetShell('otLakeSheet', `
+        <div class="ot-sheet-head"><b>Which lake?</b></div>
+        <div class="ot-chips">${lakes.map(l => `<button type="button" class="ot-chip" data-lake="${l.id}">${esc(l.name)}</button>`).join('')}</div>
+        <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+      sheet.onclick = e => {
+        const b = e.target.closest('button');
+        if (b && b.dataset.lake) { close(sheet); resolve(Number(b.dataset.lake)); }
+        else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { close(sheet); resolve(null); }
+      };
+    });
+    if (!lakeId) return false;
+    const r = await save(lakeId, undefined, 'start');
+    location.href = outingUrl(r.outing.lakeId, r.outing.date);
+    return true;
+  }
+
   // Makes sure a save has a name on it: the login's, the phone's, or one picked now
   async function ensureMe() {
     if (me.id || isAdmin()) return true;
@@ -288,7 +310,7 @@
   }
 
   window.GillbertOuting = {
-    MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe,
+    MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut,
     time, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
     timeline, timelineItem, scoreHtml, flagSheet, sheetShell, close,
   };

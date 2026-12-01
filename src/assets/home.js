@@ -257,10 +257,63 @@ function setupTodayOuting() {
   });
 }
 
+// The floating button, lower right. No outing today: "Heading out on the ice?" starts one.
+// An outing today: the card above shows it, front and center (the button hides). Experiment
+// (Kurt 2026-12-01, to try both): ?cta=pill keeps the button instead of the card, showing
+// today's score; ?cta=card goes back. The choice is remembered on this phone.
+const CTA_KEY = 'gillbert_outing_cta';
+function ctaStyle() {
+  const asked = new URLSearchParams(location.search).get('cta');
+  try {
+    if (asked === 'pill' || asked === 'card') localStorage.setItem(CTA_KEY, asked);
+    return localStorage.getItem(CTA_KEY) === 'pill' ? 'pill' : 'card';
+  } catch {
+    return asked === 'pill' ? 'pill' : 'card';
+  }
+}
+
+function renderOutingPill(o) {
+  const O = GillbertOuting;
+  const pill = document.getElementById('outingPill');
+  const hard = GillbertWater.current() === 'hard';
+  if (!o) {
+    pill.innerHTML = `${hard ? '❄️ Heading out on the ice?' : '🚤 Heading out on the water?'}`;
+    pill.onclick = async () => {
+      pill.disabled = true;
+      try { await O.headingOut(); } catch (err) { alertCard(err.message); }
+      pill.disabled = false;
+    };
+  } else {
+    pill.innerHTML = `${hard ? '❄️ Today on the ice' : '🚤 Today on the water'} · ${O.esc(o.lakeName)} <small>${o.score.fish} on ${o.score.flags}</small> ›`;
+    pill.onclick = () => { location.href = O.outingUrl(o.lakeId, o.date); };
+  }
+  pill.hidden = false;
+  document.body.classList.add('has-outing-pill');   // room under the last card for it
+}
+
+// A start that fails (no lake, network): say so under the hero, the only card that's always there
+function alertCard(text) {
+  let p = document.getElementById('outingPillMsg');
+  if (!p) {
+    p = document.createElement('p');
+    p.id = 'outingPillMsg';
+    p.className = 'ot-msg';
+    p.setAttribute('role', 'status');
+    document.querySelector('.hero').appendChild(p);
+  }
+  p.textContent = text;
+}
+
 async function loadTodayOuting() {
   const O = GillbertOuting;
   const [data] = await Promise.all([O.get(), O.me.load()]);
-  if (data && data.success && data.outing) renderTodayOuting(data.outing);
+  if (!data || !data.success) return;
+  const o = data.outing;
+  if (o && ctaStyle() === 'card') {
+    renderTodayOuting(o);
+    return;
+  }
+  renderOutingPill(o);
 }
 
 // ── Start ───────────────────────────────────────────────────────────────────

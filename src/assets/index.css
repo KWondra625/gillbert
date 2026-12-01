@@ -473,6 +473,11 @@ body.has-ticker {
 }
 
 /* ─── Today on the ice (outing.css has the rest) ─── */
+/* Room under the last card for the floating outing button */
+body.has-outing-pill .home {
+  padding-bottom: 72px;
+}
+
 .ot-home {
   padding: 14px 16px 16px;
 }
