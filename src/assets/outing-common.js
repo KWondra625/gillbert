@@ -1,0 +1,295 @@
+// Outings, shared by the home page's "Today on the ice" card, the outing page and the Logbook:
+// loading and saving through the outing endpoints, who's holding the phone, the words and times,
+// and the "flag logged" sheet. The rules (who may undo what, the score) live in the database
+// (scripts/outings/01_outings.sql); this only shows them.
+//
+// An outing is one lake on one day. The score counts missed flags only: a catch already means a
+// flag went up, so flags = fish + missed flags ("3 on 8").
+(function () {
+  const ME_KEY = 'gillbert_outing_me';   // who's holding the phone, when the login doesn't say
+  const LOOKUP_URL = API_BASE + 'get-lookup-data';
+
+  const MILESTONES = [
+    { key: 'shackUp', icon: '🛖', label: 'Shack up' },
+    { key: 'linesIn', icon: '🪝', label: 'Lines in' },
+    { key: 'lastLineOut', icon: '🧺', label: 'Last line out' },
+  ];
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // n8n may wrap a single object in an array
+  const unwrap = raw => (Array.isArray(raw) ? (raw[0] || {}) : (raw || {}));
+
+  async function getJson(url) {
+    const res = await fetch(url, { headers: { 'X-API-Key': API_KEY } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return unwrap(await res.json());
+  }
+
+  // { outing } for one lake-day; without a lakeId, today's: { outings: [{ lakeId, lakeName }], outing }
+  function get(lakeId, date) {
+    const q = new URLSearchParams();
+    if (lakeId) q.set('lakeId', lakeId);
+    if (date) q.set('date', date);
+    return getJson(`${OUTINGS_GET_URL}${q.toString() ? '?' + q : ''}`);
+  }
+
+  function list(from, to) {
+    const q = new URLSearchParams();
+    if (from) q.set('from', from);
+    if (to) q.set('to', to);
+    return getJson(`${OUTINGS_LIST_URL}${q.toString() ? '?' + q : ''}`);
+  }
+
+  // Anglers and lakes for the pickers, plus the anglers by id (for faces)
+  let lookupPromise = null;
+  function lookups() {
+    lookupPromise = lookupPromise || getJson(LOOKUP_URL).then(d => ({
+      anglers: (d.anglers || []).slice().sort((a, b) => a.name.localeCompare(b.name)),
+      lakes: (d.bodiesOfWater || []).slice().sort((a, b) => a.name.localeCompare(b.name)),
+    }));
+    return lookupPromise;
+  }
+
+  // ── Who's holding the phone ──────────────────────────────────────────────
+  // The login says, when the angler's login email is on their record. Otherwise the phone
+  // remembers the name picked here (this phone only), so a save always has a name on it.
+  const me = {
+    id: null,
+    fromLogin: false,
+    async load() {
+      const { anglers } = await lookups();
+      const fromLogin = await resolveMyAnglerId(anglers);
+      if (fromLogin) {
+        this.id = fromLogin;
+        this.fromLogin = true;
+      } else {
+        let saved = null;
+        try { saved = Number(localStorage.getItem(ME_KEY)) || null; } catch { /* private window */ }
+        this.id = anglers.some(a => a.id === saved) ? saved : null;
+      }
+      return this.id;
+    },
+    set(id) {
+      this.id = Number(id) || null;
+      try {
+        if (this.id) localStorage.setItem(ME_KEY, String(this.id));
+        else localStorage.removeItem(ME_KEY);
+      } catch { /* private window: it lasts until the page closes */ }
+    },
+  };
+
+  const isAdmin = () => typeof isAdminUnlocked === 'function' && isAdminUnlocked();
+
+  // A save; answers { success, outing, id } or throws with a message the page can show
+  async function save(lakeId, date, action, extra = {}) {
+    const body = { action, lakeId, date, byAnglerId: me.id, ...extra };
+    if (isAdmin()) body.admin = true;
+    const res = await fetch(OUTINGS_SAVE_URL, {
+      method: 'POST',
+      headers: { 'X-API-Key': API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    let data;
+    try { data = unwrap(await res.json()); } catch { data = {}; }
+    if (!res.ok || !data.success) throw new Error(data.message || 'Unable to save that. Please try again.');
+    return data;
+  }
+
+  // ── Words and times ──────────────────────────────────────────────────────
+  // "6:40 AM"
+  const time = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // '2026-12-13' → "Sat, Dec 13" (with the year when it isn't this year, or when asked)
+  function day(date, { weekday = true, year = false } = {}) {
+    const [y, m, d] = String(date).split('-').map(Number);
+    const when = new Date(y, m - 1, d);
+    const opts = { month: 'short', day: 'numeric' };
+    if (weekday) opts.weekday = 'short';
+    if (year || y !== new Date().getFullYear()) opts.year = 'numeric';
+    return when.toLocaleDateString(undefined, opts);
+  }
+  // Today on this phone, '2026-12-13'
+  function today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  // "6:40 AM – 3:10 PM", or one time, or ''
+  function span(firstAt, lastAt) {
+    if (!firstAt) return '';
+    const a = time(firstAt);
+    const b = lastAt ? time(lastAt) : a;
+    return a === b ? a : `${a} – ${b}`;
+  }
+  // The share of flags that turned into fish, '38%' (none when there are no flags)
+  const pct = (fish, flags) => (flags ? `${Math.round((fish / flags) * 100)}%` : '');
+  const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+  // '18" Northern Pike'
+  const fishLabel = c => (c.length ? `${Number(c.length)}" ${c.species}` : c.species);
+  const catchUrl = (c, o) => `./catch-details.html?catchNumber=${encodeURIComponent(c.catchNumber)}`
+    + `&from=outing&lakeId=${encodeURIComponent(o.lakeId)}&date=${encodeURIComponent(o.date)}`;
+  const outingUrl = (lakeId, date) => `./outing.html?lakeId=${encodeURIComponent(lakeId)}&date=${encodeURIComponent(date)}`;
+
+  // The day in order: catches, missed flags and milestones, oldest first
+  function timeline(o) {
+    const items = [];
+    (o.catches || []).forEach(c => items.push({ kind: 'catch', at: c.at, c }));
+    (o.flags || []).forEach(f => items.push({ kind: 'flag', at: f.at, f }));
+    (o.milestones || []).forEach(m => m.at && items.push({ kind: 'milestone', at: m.at, m }));
+    return items.sort((a, b) => new Date(a.at) - new Date(b.at));
+  }
+
+  // One timeline line as HTML (the outing page and the home card share it)
+  function timelineItem(item, o, { undo = false } = {}) {
+    if (item.kind === 'catch') {
+      const c = item.c;
+      const extra = [c.anglerName, c.tipUp, c.bait && c.bait.toLowerCase(), c.catchNumber].filter(Boolean).join(' · ');
+      return `<li><span class="ot-tm">${esc(time(c.at))}</span><span class="ot-ic" aria-hidden="true">🐟</span>`
+        + `<span class="ot-what"><a href="${catchUrl(c, o)}">${esc(fishLabel(c))}</a><small>${esc(extra)}</small></span></li>`;
+    }
+    if (item.kind === 'flag') {
+      const f = item.f;
+      const extra = [f.anglerName || 'Whose? Not marked', f.tipUp].filter(Boolean).join(' · ');
+      const mine = undo && (isAdmin() || (me.id && f.loggedById === me.id));
+      return `<li data-flag-id="${f.id}"><span class="ot-tm">${esc(time(f.at))}</span><span class="ot-ic" aria-hidden="true">🚩</span>`
+        + `<span class="ot-what">Flag, no fish<small>${esc(extra)}</small></span>`
+        + (mine ? `<button type="button" class="ot-mini" data-flag-edit="${f.id}">Edit</button>` : '') + '</li>';
+    }
+    const m = item.m;
+    const def = MILESTONES.find(x => x.key === m.key);
+    return `<li><span class="ot-tm">${esc(time(m.at))}</span><span class="ot-ic" aria-hidden="true">${def.icon}</span>`
+      + `<span class="ot-what">${esc(def.label)}${m.byName ? `<small>${esc(m.byName)}</small>` : ''}</span></li>`;
+  }
+
+  // The score block: big fish number, "fish on 8 flags", and the share
+  function scoreHtml(score) {
+    return `<div class="ot-score"><span class="ot-big">${score.fish}</span>`
+      + `<span class="ot-on">${score.fish === 1 ? 'fish' : 'fish'} on ${plural(score.flags, 'flag')}</span>`
+      + (score.flags ? `<span class="ot-pct" title="Flags that turned into fish">${pct(score.fish, score.flags)}</span>` : '')
+      + '</div>';
+  }
+
+  // ── The "flag logged" sheet ──────────────────────────────────────────────
+  // Opens right after a flag is saved (it's already counted). Whose flag and which tip-up are
+  // optional; Undo takes it back. onChange(outing) gets the fresh outing after each change.
+  let tipUpsPromise = null;
+  function tipUps() {
+    tipUpsPromise = tipUpsPromise || getJson(GEAR_GET_URL)
+      .then(d => (d.tipUps || []).filter(t => t.status !== 'Retired'))
+      .catch(() => []);
+    return tipUpsPromise;
+  }
+
+  function sheetShell(id, inner) {
+    let sheet = document.getElementById(id);
+    if (!sheet) {
+      sheet = document.createElement('div');
+      sheet.id = id;
+      sheet.className = 'ot-sheet-wrap';
+      document.body.appendChild(sheet);
+      sheet.addEventListener('click', e => { if (e.target === sheet) close(sheet); });
+    }
+    sheet.innerHTML = `<div class="ot-sheet" role="dialog" aria-modal="true">${inner}</div>`;
+    sheet.classList.add('open');
+    document.addEventListener('keydown', function onKey(e) {
+      if (e.key === 'Escape') { close(sheet); document.removeEventListener('keydown', onKey); }
+    });
+    return sheet;
+  }
+  function close(sheet) { sheet.classList.remove('open'); }
+
+  async function flagSheet(o, flag, onChange) {
+    const [{ anglers }, tips] = await Promise.all([lookups(), tipUps()]);
+    const crewIds = new Set((o.crew || []).map(c => c.anglerId));
+    if (me.id) crewIds.add(me.id);
+    // The crew first (me first of all), then a "More…" for everyone else
+    const crew = anglers.filter(a => crewIds.has(a.id)).sort((a, b) => (b.id === me.id) - (a.id === me.id));
+    const rest = anglers.filter(a => !crewIds.has(a.id));
+    const crewTips = tips.filter(t => crewIds.has(t.ownerAnglerId));
+    const otherTips = tips.filter(t => !crewIds.has(t.ownerAnglerId));
+    let anglerId = flag.anglerId || null;
+    let gearId = flag.gearId || null;
+
+    const chip = (kind, id, label, on) =>
+      `<button type="button" class="ot-chip${on ? ' on' : ''}" data-${kind}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
+    const draw = () => `
+      <div class="ot-sheet-head"><b>🚩 Flag logged · ${esc(time(flag.at))}</b>
+        <button type="button" class="ot-undo" data-undo>Undo</button></div>
+      <p class="ot-sheet-q">Whose flag was it? <span>(optional)</span></p>
+      <div class="ot-chips">${crew.map(a => chip('angler', a.id, a.id === me.id ? `Me (${a.name})` : a.name, a.id === anglerId)).join('')}
+        ${rest.length ? `<details class="ot-more"><summary>More…</summary>${rest.map(a => chip('angler', a.id, a.name, a.id === anglerId)).join('')}</details>` : ''}</div>
+      <p class="ot-sheet-q">Which tip-up? <span>(optional)</span></p>
+      <div class="ot-chips">${crewTips.map(t => chip('gear', t.id, t.name, t.id === gearId)).join('')}
+        ${otherTips.length ? `<details class="ot-more"${crewTips.length ? '' : ' open'}><summary>${crewTips.length ? 'More…' : 'Tip-ups'}</summary>${otherTips.map(t => chip('gear', t.id, t.name, t.id === gearId)).join('')}</details>` : ''}
+        ${tips.length ? '' : '<span class="ot-sheet-none">No tip-ups in Gear yet.</span>'}</div>
+      <p class="ot-sheet-msg" role="status"></p>
+      <button type="button" class="primary-button ot-done" data-done>Done</button>`;
+    const sheet = sheetShell('otFlagSheet', draw());
+    const msg = () => sheet.querySelector('.ot-sheet-msg');
+
+    async function change(action, extra) {
+      try {
+        const r = await save(o.lakeId, o.date, action, { flagId: flag.id, ...extra });
+        onChange(r.outing);
+        return true;
+      } catch (err) {
+        msg().textContent = err.message;
+        return false;
+      }
+    }
+
+    sheet.onclick = async e => {
+      if (e.target === sheet) return;
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.done !== undefined) { close(sheet); return; }
+      if (b.dataset.undo !== undefined) {
+        b.disabled = true;
+        if (await change('unflag')) close(sheet);
+        else b.disabled = false;
+        return;
+      }
+      const openMore = [...sheet.querySelectorAll('details')].map(d => d.open);
+      if (b.dataset.angler) anglerId = Number(b.dataset.angler) === anglerId ? null : Number(b.dataset.angler);
+      if (b.dataset.gear) gearId = Number(b.dataset.gear) === gearId ? null : Number(b.dataset.gear);
+      if (!b.dataset.angler && !b.dataset.gear) return;
+      sheet.querySelector('.ot-sheet').innerHTML = draw();
+      sheet.querySelectorAll('details').forEach((d, i) => { if (openMore[i]) d.open = true; });
+      await change('flag-edit', { anglerId, gearId });
+    };
+  }
+
+  // A small sheet to pick who's holding the phone (when the login doesn't say). Resolves with
+  // the id, or null when closed without picking.
+  async function pickMe(reason = 'Who\'s holding the phone?') {
+    const { anglers } = await lookups();
+    return new Promise(resolve => {
+      const sheet = sheetShell('otMeSheet', `
+        <div class="ot-sheet-head"><b>${esc(reason)}</b></div>
+        <p class="ot-sheet-q">Gillbert puts your name on what you log. This phone remembers it.</p>
+        <div class="ot-chips">${anglers.map(a => `<button type="button" class="ot-chip${a.id === me.id ? ' on' : ''}" data-me="${a.id}">${esc(a.name)}</button>`).join('')}</div>
+        <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+      sheet.onclick = e => {
+        const b = e.target.closest('button');
+        if (!b && e.target !== sheet) return;
+        if (b && b.dataset.me) {
+          me.set(b.dataset.me);
+          close(sheet);
+          resolve(me.id);
+          return;
+        }
+        if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { close(sheet); resolve(null); }
+      };
+    });
+  }
+
+  // Makes sure a save has a name on it: the login's, the phone's, or one picked now
+  async function ensureMe() {
+    if (me.id || isAdmin()) return true;
+    return Boolean(await pickMe());
+  }
+
+  window.GillbertOuting = {
+    MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe,
+    time, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
+    timeline, timelineItem, scoreHtml, flagSheet, sheetShell, close,
+  };
+})();

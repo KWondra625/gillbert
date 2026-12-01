@@ -455,6 +455,10 @@ body.has-ticker {
     padding: 18px 20px 20px;
   }
 
+  .ot-home {
+    grid-column: 1 / -1;
+  }
+
   .remember {
     grid-column: 1 / -1;
     grid-template-columns: 200px 1fr;
@@ -466,6 +470,20 @@ body.has-ticker {
     display: inline;
     margin-left: 6px;
   }
+}
+
+/* ─── Today on the ice (outing.css has the rest) ─── */
+.ot-home {
+  padding: 14px 16px 16px;
+}
+
+.ot-home[hidden] {
+  display: none;
+}
+
+.ot-home h2 {
+  font-size: 16px;
+  margin: 0;
 }
 
 /* ─── Kept from the old home page: toast, admin PIN sheet ─── */

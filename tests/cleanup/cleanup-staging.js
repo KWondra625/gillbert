@@ -15,7 +15,8 @@
 // "E2E Test …"; chat sessions whose id contains "e2e-test-" (Ask Gillbert and Catch Chat
 // tests set it), with their conversations and chat memory; and catches whose notes carry
 // [E2E Test], that belong to a test angler, or that a test chat logged; tip-ups and gear tags
-// named "E2E Test …" (with their setups and history). Nothing else.
+// named "E2E Test …" (with their setups and history); outings on a test lake (with their crew,
+// flags and logbook lines). Nothing else.
 //
 // Settings come from tests/.env (git-ignored; see .env.example): STAGING_SSH, STAGING_SSH_HOSTNAME,
 // PG_CONTAINER, PG_USER, PG_DB. It refuses to run without them.
@@ -72,6 +73,16 @@ const GEAR_ROWS = {
   // Case-insensitive: Catch Chat's AI can re-case a test bait ("e2e test chat bait …")
   gear_options: `name ILIKE ${sqlString(`${NAME_PREFIX} %`)}`,
 };
+// Outings on a test lake ("E2E Test …"), once the outing tables exist. Their crew, missed flags
+// and logbook lines go with them (ON DELETE CASCADE). Tests only ever log on test lakes.
+const OUTING_ROWS = {
+  outings: `body_of_water_id IN (SELECT id FROM bodies_of_water WHERE ${TEST_NAME})`,
+};
+// A test angler on a real outing (who started it, set a time, logged a flag) becomes "unknown"
+const OUTING_BY_COLUMNS = [['outings', 'started_by_angler_id'], ['outings', 'shack_up_by'], ['outings', 'lines_in_by'],
+  ['outings', 'last_line_out_by'], ['outings', 'created_by_angler_id'], ['outing_flags', 'angler_id'],
+  ['outing_flags', 'logged_by_angler_id'], ['outing_anglers', 'added_by_angler_id'], ['outing_logbook_entries', 'angler_id']];
+
 // A test angler's name on a real gear row (who added a tag, changed a setup, wrote a history
 // line) would block deleting the angler: those become "unknown" first, as a deleted angler would.
 const GEAR_BY_COLUMNS = [['gear', 'created_by_angler_id'], ['gear', 'updated_by_angler_id'],
@@ -163,7 +174,8 @@ async function main() {
   }
 
   // ── 2. Rows, with SQL ─────────────────────────────────────────────────
-  const rows = hasGear ? { ...ROWS, ...GEAR_ROWS } : ROWS;
+  const hasOutings = psql(`SELECT to_regclass('public.outings') IS NOT NULL;`) === 't';
+  const rows = { ...ROWS, ...(hasGear ? GEAR_ROWS : {}), ...(hasOutings ? OUTING_ROWS : {}) };
   // Leftover media rows go first (their files are handled above), then catches, then
   // test chats (catches point at conversations), then the lookups the catches pointed at. Any real catch still pointing at a test record
   // makes the delete fail, and the whole transaction rolls back.
@@ -179,11 +191,15 @@ async function main() {
     DELETE FROM chat_messages WHERE ${ROWS.chat_messages};
     ${hasGear ? GEAR_BY_COLUMNS.map(([t, c]) =>
       `UPDATE ${t} SET ${c} = NULL WHERE ${c} IN (SELECT id FROM anglers WHERE ${ROWS.anglers});`).join('\n    ') : ''}
+    ${hasOutings ? `DELETE FROM outings WHERE ${OUTING_ROWS.outings};
+    ${OUTING_BY_COLUMNS.map(([t, c]) =>
+      `UPDATE ${t} SET ${c} = NULL WHERE ${c} IN (SELECT id FROM anglers WHERE ${ROWS.anglers});`).join('\n    ')}` : ''}
     DELETE FROM anglers WHERE ${ROWS.anglers};
     DELETE FROM fish_species WHERE ${ROWS.fish_species};
     DELETE FROM bodies_of_water WHERE ${ROWS.bodies_of_water};
     ${['anglers', 'bodies_of_water', 'catches', 'catch_media', 'fish_species', 'conversations', 'chat_messages',
-       ...(hasGear ? ['gear', 'gear_options', 'gear_setups', 'gear_history'] : [])].map(t =>
+       ...(hasGear ? ['gear', 'gear_options', 'gear_setups', 'gear_history'] : []),
+       ...(hasOutings ? ['outings', 'outing_flags', 'outing_logbook_entries'] : [])].map(t =>
       `SELECT setval('${t}_id_seq', COALESCE((SELECT MAX(id) FROM ${t}), 1), (SELECT MAX(id) FROM ${t}) IS NOT NULL);`).join('\n    ')}`;
 
   console.log('\nRows (table | count | ids):');

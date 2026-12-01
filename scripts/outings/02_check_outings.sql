@@ -1,0 +1,163 @@
+-- Checks for 01_outings.sql: walks one made-up outing through every save, then ROLLS BACK, so
+-- nothing it makes is kept. Run as the database admin after 01; the last line says
+-- "outings: all checks passed", and any failed check stops with its name.
+-- Needs three anglers and one fish species in the database (it only reads those).
+-- STAGING ONLY: its made-up catches and lake use up ids even though they roll back, and on
+-- production a skipped id would leave a gap in the catch numbers.
+BEGIN;
+
+DO $$
+DECLARE
+  v_lake int;
+  a int; b int; c int;
+  v_species int;
+  r jsonb;
+  o jsonb;
+  v_flag int;
+  v_note int;
+  v_today text := outing_today()::text;
+  v_crew jsonb;
+BEGIN
+  SELECT jsonb_agg(id ORDER BY id) INTO r FROM (SELECT id FROM anglers ORDER BY id LIMIT 3) x;
+  a := (r->>0)::int; b := (r->>1)::int; c := (r->>2)::int;
+  SELECT id INTO STRICT v_species FROM fish_species ORDER BY id LIMIT 1;
+  INSERT INTO bodies_of_water (name, status) VALUES ('Outings check lake', 'Active') RETURNING id INTO v_lake;
+
+  -- Nothing yet: an empty outing that can be started
+  o := outing_get(jsonb_build_object('lakeId', v_lake))->'outing';
+  ASSERT (o->>'exists')::boolean = false, 'empty lake-day: exists false';
+  ASSERT (o->'score'->>'flags')::int = 0, 'empty lake-day: no flags';
+
+  -- A catch alone makes it an outing (no row yet), with its angler on the crew
+  INSERT INTO catches (record_source, angler_id, fish_species_id, body_of_water_id, caught_when, length_in_inches, notes)
+  VALUES ('Outings check', a, v_species, v_lake, now(), 18, 'outings check');
+  o := outing_get(jsonb_build_object('lakeId', v_lake))->'outing';
+  ASSERT (o->>'exists')::boolean AND o->>'id' IS NULL, 'catch only: exists without a row';
+  ASSERT (o->'score'->>'fish')::int = 1 AND (o->'score'->>'flags')::int = 1, 'catch only: 1 on 1';
+  ASSERT o->'crew'->0->>'anglerId' = a::text, 'catch only: catcher on the crew';
+  ASSERT outing_get('{}')->'outing'->>'lakeId' = v_lake::text, 'today: the home card finds it';
+
+  -- Guards
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_lake));
+  ASSERT r->>'success' = 'false' AND r->>'message' LIKE 'Pick who you are%', 'no byAnglerId refused';
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_lake, 'byAnglerId', b, 'date', '2999-01-01'));
+  ASSERT r->>'success' = 'false', 'future day refused';
+  r := outing_save(jsonb_build_object('action', 'nope', 'lakeId', v_lake, 'byAnglerId', b));
+  ASSERT r->>'success' = 'false', 'unknown action refused';
+  r := outing_save('[1]'::jsonb);
+  ASSERT r->>'success' = 'false', 'non-object refused';
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', -1, 'byAnglerId', b));
+  ASSERT r->>'success' = 'false' AND r->>'message' = 'Pick a lake first.', 'bad lake refused';
+
+  -- B heads out: a row, B on the crew by hand
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_lake, 'byAnglerId', b));
+  ASSERT r->>'success' = 'true', 'start: ' || coalesce(r->>'message', '');
+  o := r->'outing';
+  ASSERT o->>'id' IS NOT NULL AND o->>'startedAt' IS NOT NULL, 'start: row and time';
+  ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = b::text AND (x->>'added')::boolean),
+    'start: B on the crew';
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_lake, 'byAnglerId', b));
+  ASSERT r->>'success' = 'true' AND (SELECT count(*) FROM outings WHERE body_of_water_id = v_lake) = 1, 'start twice: one row';
+
+  -- B logs C's missed flag; C joins the crew on it
+  r := outing_save(jsonb_build_object('action', 'flag', 'lakeId', v_lake, 'byAnglerId', b, 'anglerId', c));
+  ASSERT r->>'success' = 'true', 'flag: ' || coalesce(r->>'message', '');
+  v_flag := (r->>'id')::int;
+  o := r->'outing';
+  ASSERT (o->'score'->>'fish')::int = 1 AND (o->'score'->>'flags')::int = 2, 'flag: 1 on 2';
+  ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = c::text AND (x->>'misses')::int = 1
+                 AND NOT (x->>'added')::boolean), 'flag: C on the crew, not by hand';
+  -- An unmarked flag counts for the crew only
+  r := outing_save(jsonb_build_object('action', 'flag', 'lakeId', v_lake, 'byAnglerId', a));
+  ASSERT (r->'outing'->>'unassignedMisses')::int = 1 AND (r->'outing'->'score'->>'flags')::int = 3, 'unmarked flag';
+  r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'byAnglerId', a, 'flagId', (r->>'id')::int));
+  ASSERT r->>'success' = 'true', 'A undoes its own flag';
+
+  -- Only whoever logged a flag (or an admin) changes or undoes it
+  r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'byAnglerId', a, 'flagId', v_flag));
+  ASSERT r->>'success' = 'false', 'A cannot undo B''s flag';
+  r := outing_save(jsonb_build_object('action', 'flag-edit', 'lakeId', v_lake, 'byAnglerId', b, 'flagId', v_flag,
+                                      'anglerId', a));
+  ASSERT r->>'success' = 'true' AND r->'outing'->'flags'->0->>'anglerId' = a::text, 'B moves the flag to A';
+  r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'admin', true, 'flagId', v_flag));
+  ASSERT r->>'success' = 'true' AND (r->'outing'->'score'->>'flags')::int = 1, 'admin undoes it';
+  r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'admin', true, 'flagId', v_flag));
+  ASSERT r->>'success' = 'false', 'undo twice: already gone';
+
+  -- Crew by hand: C added by A; B can't take C off, C can; a catcher added by hand stays on
+  r := outing_save(jsonb_build_object('action', 'crew-add', 'lakeId', v_lake, 'byAnglerId', a, 'anglerId', c));
+  ASSERT r->>'success' = 'true', 'crew-add';
+  r := outing_save(jsonb_build_object('action', 'crew-remove', 'lakeId', v_lake, 'byAnglerId', b, 'anglerId', c));
+  ASSERT r->>'success' = 'false', 'B cannot remove C (added by A)';
+  r := outing_save(jsonb_build_object('action', 'crew-remove', 'lakeId', v_lake, 'byAnglerId', c, 'anglerId', c));
+  ASSERT r->>'success' = 'true'
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'outing'->'crew') x WHERE x->>'anglerId' = c::text),
+     'C takes themself off';
+  r := outing_save(jsonb_build_object('action', 'crew-add', 'lakeId', v_lake, 'byAnglerId', b, 'anglerId', a));
+  r := outing_save(jsonb_build_object('action', 'crew-remove', 'lakeId', v_lake, 'byAnglerId', b, 'anglerId', a));
+  ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(r->'outing'->'crew') x WHERE x->>'anglerId' = a::text
+                 AND (x->>'fish')::int = 1), 'a catcher stays on the crew after a by-hand remove';
+  -- Added by hand, then a catch: one crew line, both counted
+  r := outing_save(jsonb_build_object('action', 'crew-add', 'lakeId', v_lake, 'byAnglerId', c, 'anglerId', c));
+  INSERT INTO catches (record_source, angler_id, fish_species_id, body_of_water_id, caught_when, length_in_inches, notes)
+  VALUES ('Outings check', c, v_species, v_lake, now(), 24, 'outings check');
+  o := outing_get(jsonb_build_object('lakeId', v_lake))->'outing';
+  ASSERT (SELECT count(*) FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = c::text) = 1
+     AND (SELECT (x->>'fish')::int FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = c::text) = 1
+     AND (SELECT (x->>'added')::boolean FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = c::text),
+     'added then caught: one line';
+
+  -- Milestones: set by A; B can't clear it, an admin can
+  r := outing_save(jsonb_build_object('action', 'milestone', 'lakeId', v_lake, 'byAnglerId', a, 'key', 'shackUp'));
+  ASSERT r->'outing'->'milestones'->0->>'at' IS NOT NULL AND r->'outing'->'milestones'->0->>'byName' IS NOT NULL, 'shack up';
+  r := outing_save(jsonb_build_object('action', 'milestone', 'lakeId', v_lake, 'byAnglerId', b, 'key', 'shackUp', 'clear', true));
+  ASSERT r->>'success' = 'false', 'B cannot clear A''s time';
+  r := outing_save(jsonb_build_object('action', 'milestone', 'lakeId', v_lake, 'admin', true, 'key', 'shackUp', 'clear', true));
+  ASSERT r->>'success' = 'true' AND r->'outing'->'milestones'->0->>'at' IS NULL, 'admin clears it';
+  r := outing_save(jsonb_build_object('action', 'milestone', 'lakeId', v_lake, 'byAnglerId', a, 'key', 'shack_up_at = now(); --'));
+  ASSERT r->>'success' = 'false', 'milestone key from a fixed list only';
+
+  -- Ice
+  r := outing_save(jsonb_build_object('action', 'ice', 'lakeId', v_lake, 'byAnglerId', a, 'iceInches', '14.5'));
+  ASSERT (r->'outing'->>'iceInches')::numeric = 14.5, 'ice 14.5';
+  r := outing_save(jsonb_build_object('action', 'ice', 'lakeId', v_lake, 'byAnglerId', a, 'iceInches', 'lots'));
+  ASSERT r->>'success' = 'false', 'ice must be a number';
+
+  -- Logbook: A writes; B can't edit it; A deletes it
+  r := outing_save(jsonb_build_object('action', 'note-add', 'lakeId', v_lake, 'byAnglerId', a, 'text', '  Slow morning.  '));
+  v_note := (r->>'id')::int;
+  ASSERT r->'outing'->'logbook'->0->>'text' = 'Slow morning.', 'note-add trims';
+  r := outing_save(jsonb_build_object('action', 'note-edit', 'lakeId', v_lake, 'byAnglerId', b, 'noteId', v_note, 'text', 'x'));
+  ASSERT r->>'success' = 'false', 'B cannot edit A''s line';
+  r := outing_save(jsonb_build_object('action', 'note-add', 'lakeId', v_lake, 'admin', true, 'text', 'x'));
+  ASSERT r->>'success' = 'false', 'a line needs a name';
+  r := outing_save(jsonb_build_object('action', 'note-add', 'lakeId', v_lake, 'byAnglerId', a, 'text', repeat('x', 1001)));
+  ASSERT r->>'success' = 'false', 'too long';
+
+  -- A past day: a flag needs a time, and gets it on that day
+  r := outing_save(jsonb_build_object('action', 'flag', 'lakeId', v_lake, 'byAnglerId', a,
+                                      'date', (outing_today() - 3)::text));
+  ASSERT r->>'success' = 'false', 'past flag needs a time';
+  r := outing_save(jsonb_build_object('action', 'flag', 'lakeId', v_lake, 'byAnglerId', a,
+                                      'date', (outing_today() - 3)::text, 'time', '13:20'));
+  ASSERT r->>'success' = 'true' AND outing_day((r->'outing'->'flags'->0->>'at')::timestamptz) = outing_today() - 3,
+    'past flag on its day';
+
+  -- The list: two outings this week, both catches, the logbook line, A and C scored
+  r := outings_list(jsonb_build_object('from', (outing_today() - 7)::text, 'to', v_today));
+  ASSERT (SELECT count(*) FROM jsonb_array_elements(r->'outings') x WHERE x->>'lakeId' = v_lake::text) = 2, 'list: 2 outings';
+  ASSERT (SELECT x->'biggest'->>'length' FROM jsonb_array_elements(r->'outings') x
+           WHERE x->>'lakeId' = v_lake::text AND x->>'date' = v_today) = '24', 'list: biggest';
+  ASSERT (SELECT x->'firstLine'->>'text' FROM jsonb_array_elements(r->'outings') x
+           WHERE x->>'lakeId' = v_lake::text AND x->>'date' = v_today) = 'Slow morning.', 'list: first line';
+  ASSERT (outings_list('{"from": "junk"}')->>'success')::boolean, 'list: junk dates ignored';
+
+  r := outing_save(jsonb_build_object('action', 'note-delete', 'lakeId', v_lake, 'byAnglerId', a, 'noteId', v_note));
+  ASSERT r->>'success' = 'true' AND jsonb_array_length(r->'outing'->'logbook') = 0, 'A deletes own line';
+
+  RAISE NOTICE 'outings: all checks passed';
+END $$;
+
+SELECT 'outings: all checks passed' AS result;
+
+ROLLBACK;

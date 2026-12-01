@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Logbook · Gillbert</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/base.css" />
+  <link rel="stylesheet" href="./assets/topbar.css" />
+  <script src="./assets/settings.js"></script>
+  <script src="./assets/season.js"></script>
+  <link rel="stylesheet" href="./assets/outing.css" />
+  <link rel="stylesheet" href="./assets/logbook.css" />
+</head>
+<body class="layout-open">
+  <div class="container">
+    <header class="topbar" id="topbar"></header>
+    <script src="./assets/topbar.js"></script>
+
+    <div class="page-head">
+      <span class="page-head-tile" aria-hidden="true">📓</span>
+      <div>
+        <p class="page-head-label">The crew</p>
+        <h1>Logbook</h1>
+      </div>
+    </div>
+
+    <p class="lb-intro">Every day on the water: the score (fish on flags), who was out, and the crew's notes.</p>
+    <p class="ot-me hidden" id="meLine"></p>
+
+    <!-- Today: the outing that's on, or "We're heading out" -->
+    <section class="ot-card lb-today" id="todayCard" aria-label="Today" hidden></section>
+
+    <div id="loadingState">
+      <div class="loading-indicator visible">
+        <div class="fishing-animation">🎣<span class="bobber">●</span></div>
+        <p>Opening the logbook…</p>
+      </div>
+    </div>
+
+    <div id="errorState" class="hidden">
+      <div class="ot-card">
+        <p id="errorMsg">Unable to load the logbook. Please check your connection and try again.</p>
+        <button id="retryBtn" class="primary-button">🔄 Try Again</button>
+      </div>
+    </div>
+
+    <div id="listState" class="hidden">
+      <!-- When: All Time first, like Fish of Fame -->
+      <p class="lb-filter-label" id="seasonFilterLabel"><span aria-hidden="true">📅</span> When</p>
+      <div class="lb-filter" id="seasonFilter" role="group" aria-labelledby="seasonFilterLabel">
+        <button type="button" class="lb-filter-btn active" data-season="all" aria-pressed="true">All Time</button>
+        <button type="button" class="lb-filter-btn" data-season="this" aria-pressed="false">This Season</button>
+        <button type="button" class="lb-filter-btn" data-season="last" aria-pressed="false">Last Season</button>
+      </div>
+      <p class="lb-scope hidden" id="seasonScope"></p>
+
+      <div class="ot-layout">
+        <section class="ot-card" aria-labelledby="scoresHead">
+          <h2 id="scoresHead">🏆 Scores</h2>
+          <p class="ot-sub" id="totalsLine"></p>
+          <div id="totalScore"></div>
+          <ul class="ot-crew" id="anglerScores"></ul>
+          <p class="lb-foot">A catch counts as a flag too. Missed flags count from the day the crew started logging them; earlier days show their catches only.</p>
+        </section>
+        <section aria-labelledby="outingsHead">
+          <h2 class="lb-section" id="outingsHead">Outings</h2>
+          <div id="outingList"></div>
+          <p class="lb-empty hidden" id="outingsEmpty"></p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="./assets/config.js"></script>
+  <script src="./assets/admin.js"></script>
+  <script src="./assets/avatar.js"></script>
+  <script src="./assets/outing-common.js"></script>
+  <script src="./assets/logbook.js"></script>
+</body>
+</html>

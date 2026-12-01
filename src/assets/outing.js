@@ -1,0 +1,398 @@
+// One outing: one lake on one day (?lakeId=&date=, today when there's no date). The score, the
+// flag and catch buttons, the milestones, who was out, the day in order, the catches' photos and
+// the crew logbook. Every change goes through outing_save in the database, which answers with
+// the whole outing again, so the page just draws what comes back.
+const O = GillbertOuting;
+const STATE_IDS = ['loadingState', 'errorState', 'outingState'];
+const REFRESH_MS = 60 * 1000;   // today's outing picks up the rest of the crew's taps
+
+const el = {
+  title: document.getElementById('outingTitle'),
+  sub: document.getElementById('outingSub'),
+  meLine: document.getElementById('meLine'),
+  errorMsg: document.getElementById('errorMsg'),
+  retryBtn: document.getElementById('retryBtn'),
+  scoreBox: document.getElementById('scoreBox'),
+  notStarted: document.getElementById('notStarted'),
+  actionBtns: document.getElementById('actionBtns'),
+  milestones: document.getElementById('milestones'),
+  iceLine: document.getElementById('iceLine'),
+  actionMsg: document.getElementById('actionMsg'),
+  crewList: document.getElementById('crewList'),
+  crewMsg: document.getElementById('crewMsg'),
+  addCrewBtn: document.getElementById('addCrewBtn'),
+  timeline: document.getElementById('timeline'),
+  photosCard: document.getElementById('photosCard'),
+  photos: document.getElementById('photos'),
+  logbook: document.getElementById('logbook'),
+  writeForm: document.getElementById('writeForm'),
+  writeText: document.getElementById('writeText'),
+  writeCount: document.getElementById('writeCount'),
+  writeBtn: document.getElementById('writeBtn'),
+  writeMsg: document.getElementById('writeMsg'),
+};
+
+const params = new URLSearchParams(location.search);
+const lakeId = /^\d{1,9}$/.test(params.get('lakeId') || '') ? params.get('lakeId') : null;
+const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : O.today();
+
+let outing = null;
+let anglersById = {};
+let busy = false;
+
+function showState(id) {
+  STATE_IDS.forEach(s => document.getElementById(s).classList.toggle('hidden', s !== id));
+}
+
+const mine = id => O.isAdmin() || (O.me.id != null && id === O.me.id);
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+function render(o) {
+  outing = o;
+  document.title = `${o.lakeName} · ${O.day(o.date, { weekday: false })} · Gillbert`;
+  el.title.textContent = `${o.lakeName} · ${O.day(o.date, { weekday: false })}`;
+  el.sub.textContent = [O.day(o.date, { year: true }), O.span(o.firstAt, o.lastAt),
+    o.iceInches != null ? `${Number(o.iceInches)}" of ice` : ''].filter(Boolean).join(' · ');
+
+  el.scoreBox.innerHTML = O.scoreHtml(o.score);
+  el.notStarted.textContent = o.today
+    ? 'Nobody has logged anything here today yet. Heading out? Start the outing and the crew can follow along.'
+    : 'Nothing was logged on this lake that day. You can still add a missed flag, who was out, or a line for the logbook.';
+  el.notStarted.classList.toggle('hidden', o.exists);
+  renderActions(o);
+  renderMilestones(o);
+  el.iceLine.innerHTML = o.iceInches != null
+    ? `🧊 Ice: ${Number(o.iceInches)}" · <button type="button" class="tertiary-button" data-ice>Change</button>`
+    : '<button type="button" class="tertiary-button" data-ice>🧊 Add the ice thickness</button>';
+  renderCrew(o);
+  renderTimeline(o);
+  renderPhotos(o);
+  renderLogbook(o);
+}
+
+function renderActions(o) {
+  const btns = [];
+  if (o.today && !o.exists) {
+    btns.push('<button type="button" class="ot-btn ot-btn-fish ot-btn-wide" data-start>❄️ We\'re heading out</button>');
+  }
+  btns.push(o.today
+    ? '<button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Flag, no fish</button>'
+    : '<button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Add a missed flag</button>');
+  btns.push(o.today
+    ? '<a class="ot-btn ot-btn-soft" href="./catch-chat.html">🎣 Log a catch</a>'
+    : '<a class="ot-btn ot-btn-soft" href="./log-catch.html">🎣 Log a catch</a>');
+  el.actionBtns.innerHTML = btns.join('');
+}
+
+function renderMilestones(o) {
+  const set = Object.fromEntries((o.milestones || []).map(m => [m.key, m]));
+  el.milestones.innerHTML = O.MILESTONES.map(def => {
+    const m = set[def.key];
+    const label = `<span>${def.icon} ${O.esc(def.label)}</span>`;
+    if (m && m.at) {
+      const canClear = mine(m.byId);
+      const text = `${O.esc(O.time(m.at))} ✓`;
+      return `<li>${label}${canClear
+        ? `<button type="button" class="ot-mile-set" data-mile-clear="${def.key}" title="Clear this time">${text}</button>`
+        : `<span class="ot-mile-set">${text}</span>`}</li>`;
+    }
+    return `<li>${label}<button type="button" class="ot-mini" data-mile="${def.key}">${o.today ? 'Now' : 'Set time'}</button></li>`;
+  }).join('');
+}
+
+function renderCrew(o) {
+  const rows = [`<li class="ot-crew-all"><span class="ot-crew-name">Crew</span>`
+    + `<span class="ot-crew-score">${o.score.fish} on ${o.score.flags}</span></li>`];
+  o.crew.forEach(c => {
+    const notes = [];
+    if (c.added && !c.fish && !c.misses) notes.push('was out');
+    const canRemove = c.added && !c.fish && !c.misses
+      && (O.isAdmin() || (O.me.id != null && (O.me.id === c.anglerId || O.me.id === c.addedById)));
+    rows.push(`<li>${GillbertAvatar.html(anglersById[c.anglerId], c.name)}`
+      + `<span class="ot-crew-name">${O.esc(c.name)}${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}</span>`
+      + `<span class="ot-crew-score">${c.fish} on ${c.flags}</span>`
+      + (canRemove ? `<button type="button" class="ot-x" data-remove="${c.anglerId}" aria-label="Take ${O.esc(c.name)} off the crew">×</button>` : '')
+      + '</li>');
+  });
+  if (o.unassignedMisses) {
+    rows.push(`<li><span class="ot-crew-name">Missed flags, not marked<small>Count for the crew only</small></span>`
+      + `<span class="ot-crew-score">${o.unassignedMisses}</span></li>`);
+  }
+  if (!o.crew.length) rows.push('<li class="ot-empty">Nobody yet. Add who was out, even without a fish.</li>');
+  el.crewList.innerHTML = rows.join('');
+}
+
+function renderTimeline(o) {
+  const items = O.timeline(o);
+  el.timeline.innerHTML = items.length
+    ? items.map(i => O.timelineItem(i, o, { undo: true })).join('')
+    : '<li class="ot-empty">Nothing yet. Flags, catches and the shack going up land here.</li>';
+}
+
+function renderPhotos(o) {
+  const shots = o.catches.filter(c => c.thumbnailUrl);
+  el.photos.innerHTML = shots.map(c => `<a href="${O.catchUrl(c, o)}" title="${O.esc(O.fishLabel(c))}, ${O.esc(c.anglerName)}">`
+    + `<img src="${encodeURI(c.thumbnailUrl)}" alt="${O.esc(O.fishLabel(c))}, ${O.esc(c.anglerName)}" loading="lazy"></a>`).join('');
+  el.photosCard.classList.toggle('hidden', !shots.length);
+}
+
+function renderLogbook(o) {
+  el.logbook.innerHTML = o.logbook.length
+    ? o.logbook.map(e => `<div class="ot-entry" data-note="${e.id}">
+        <div class="ot-entry-who">${O.esc(e.anglerName || 'Someone')} <span>· ${O.esc(O.time(e.at))}${
+          localDate(e.at) !== o.date ? `, ${O.esc(O.day(localDate(e.at), { weekday: false }))}` : ''}${e.edited ? ' · edited' : ''}</span>${
+          mine(e.anglerId) ? `<button type="button" class="ot-mini" data-note-edit="${e.id}">Edit</button>` : ''}</div>
+        <p>${O.esc(e.text)}</p></div>`).join('')
+    : '<p class="ot-empty">No lines yet. How was the day? Ice, wind, the one that got away…</p>';
+}
+
+// An ISO time's local day, '2026-12-13'
+function localDate(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function drawMe() {
+  if (O.me.fromLogin) { el.meLine.classList.add('hidden'); return; }
+  const name = O.me.id && (anglersById[O.me.id] || {}).name;
+  el.meLine.innerHTML = name
+    ? `Logging as <b>${O.esc(name)}</b> on this phone · <button type="button" data-me>Change</button>`
+    : 'Who\'s holding the phone? <button type="button" data-me>Pick your name</button>';
+  el.meLine.classList.remove('hidden');
+}
+
+// ── Saving ──────────────────────────────────────────────────────────────────
+async function run(action, extra, msgEl = el.actionMsg) {
+  if (busy) return null;
+  msgEl.textContent = '';
+  if (!(await O.ensureMe())) return null;
+  drawMe();
+  busy = true;
+  try {
+    const r = await O.save(outing.lakeId, outing.date, action, extra);
+    render(r.outing);
+    return r;
+  } catch (err) {
+    msgEl.textContent = err.message;
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
+// A small sheet with one time box ('HH:MM'); resolves the time, or null when cancelled
+function askTime(title) {
+  return new Promise(resolve => {
+    const sheet = O.sheetShell('otTimeSheet', `
+      <div class="ot-sheet-head"><b>${O.esc(title)}</b></div>
+      <label class="ot-sheet-q" for="otTime">What time?</label>
+      <input type="time" id="otTime" class="ot-field" value="12:00" />
+      <button type="button" class="primary-button ot-done" data-ok>Save</button>
+      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.ok !== undefined) {
+        const v = sheet.querySelector('#otTime').value;
+        if (!v) return;
+        O.close(sheet); resolve(v);
+      } else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) {
+        O.close(sheet); resolve(null);
+      }
+    };
+  });
+}
+
+// Yes / no in a sheet
+function confirmSheet(title, yes) {
+  return new Promise(resolve => {
+    const sheet = O.sheetShell('otConfirmSheet', `
+      <div class="ot-sheet-head"><b>${O.esc(title)}</b></div>
+      <button type="button" class="primary-button ot-done" data-ok>${O.esc(yes)}</button>
+      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.ok !== undefined) { O.close(sheet); resolve(true); }
+      else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { O.close(sheet); resolve(false); }
+    };
+  });
+}
+
+async function logFlag() {
+  let extra = { anglerId: O.me.id };
+  if (!outing.today) {
+    if (!(await O.ensureMe())) return;
+    const t = await askTime('🚩 A missed flag');
+    if (!t) return;
+    extra = { anglerId: O.me.id, time: t };
+  }
+  const r = await run('flag', extra);
+  if (!r) return;
+  const flag = r.outing.flags.find(f => f.id === r.id);
+  if (flag) O.flagSheet(r.outing, flag, render);
+}
+
+async function setMilestone(key) {
+  const def = O.MILESTONES.find(m => m.key === key);
+  let extra = { key };
+  if (!outing.today) {
+    if (!(await O.ensureMe())) return;
+    const t = await askTime(`${def.icon} ${def.label}`);
+    if (!t) return;
+    extra.time = t;
+  }
+  await run('milestone', extra);
+}
+
+async function editIce() {
+  const current = outing.iceInches != null ? Number(outing.iceInches) : '';
+  const value = await new Promise(resolve => {
+    const sheet = O.sheetShell('otIceSheet', `
+      <div class="ot-sheet-head"><b>🧊 Ice thickness</b></div>
+      <label class="ot-sheet-q" for="otIce">Inches <span>(blank clears it)</span></label>
+      <input type="number" id="otIce" class="ot-field" inputmode="decimal" min="0" max="99" step="0.5" value="${current}" />
+      <button type="button" class="primary-button ot-done" data-ok>Save</button>
+      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.ok !== undefined) { O.close(sheet); resolve(sheet.querySelector('#otIce').value); }
+      else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { O.close(sheet); resolve(null); }
+    };
+  });
+  if (value !== null) await run('ice', { iceInches: value });
+}
+
+async function addCrew() {
+  el.crewMsg.textContent = '';
+  const { anglers } = await O.lookups();
+  const on = new Set(outing.crew.map(c => c.anglerId));
+  const choices = anglers.filter(a => !on.has(a.id));
+  const picked = await new Promise(resolve => {
+    const sheet = O.sheetShell('otCrewSheet', `
+      <div class="ot-sheet-head"><b>👥 Who else was out?</b></div>
+      <p class="ot-sheet-q">Anyone with a catch or a flag is on the crew already.</p>
+      <div class="ot-chips">${choices.length
+        ? choices.map(a => `<button type="button" class="ot-chip" data-pick="${a.id}">${O.esc(a.name)}</button>`).join('')
+        : '<span class="ot-sheet-none">Everyone is on the crew.</span>'}</div>
+      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.pick) { O.close(sheet); resolve(Number(b.dataset.pick)); }
+      else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { O.close(sheet); resolve(null); }
+    };
+  });
+  if (picked) await run('crew-add', { anglerId: picked }, el.crewMsg);
+}
+
+function editNote(id) {
+  const entry = outing.logbook.find(e => e.id === id);
+  const box = el.logbook.querySelector(`[data-note="${id}"]`);
+  if (!entry || !box) return;
+  box.innerHTML = `<div class="ot-entry-who">${O.esc(entry.anglerName || 'Someone')}</div>
+    <textarea class="ot-field" maxlength="1000" aria-label="Edit this line">${O.esc(entry.text)}</textarea>
+    <div class="ot-write-row">
+      <button type="button" class="tertiary-button" data-note-delete="${id}">Delete</button>
+      <span><button type="button" class="tertiary-button" data-note-cancel>Cancel</button>
+      <button type="button" class="primary-button button-small" data-note-save="${id}">Save</button></span>
+    </div><p class="ot-msg" role="status"></p>`;
+  box.querySelector('textarea').focus();
+}
+
+// ── Events ──────────────────────────────────────────────────────────────────
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b || !outing || b.closest('.ot-sheet-wrap')) return;
+  const d = b.dataset;
+  if (d.start !== undefined) return run('start');
+  if (d.flag !== undefined) return logFlag();
+  if (d.mile) return setMilestone(d.mile);
+  if (d.mileClear) {
+    const def = O.MILESTONES.find(m => m.key === d.mileClear);
+    if (await confirmSheet(`Clear "${def.label}"?`, 'Clear it')) await run('milestone', { key: d.mileClear, clear: true });
+    return;
+  }
+  if (d.ice !== undefined) return editIce();
+  if (d.remove) {
+    const c = outing.crew.find(x => x.anglerId === Number(d.remove));
+    if (c && await confirmSheet(`Take ${c.name} off the crew?`, 'Take them off')) {
+      await run('crew-remove', { anglerId: c.anglerId }, el.crewMsg);
+    }
+    return;
+  }
+  if (d.flagEdit) {
+    const f = outing.flags.find(x => x.id === Number(d.flagEdit));
+    if (f) O.flagSheet(outing, f, render);
+    return;
+  }
+  if (d.noteEdit) return editNote(Number(d.noteEdit));
+  if (d.noteCancel !== undefined) return renderLogbook(outing);
+  if (d.noteSave) {
+    const box = b.closest('.ot-entry');
+    await run('note-edit', { noteId: Number(d.noteSave), text: box.querySelector('textarea').value }, box.querySelector('.ot-msg'));
+    return;
+  }
+  if (d.noteDelete) {
+    const box = b.closest('.ot-entry');
+    if (await confirmSheet('Delete this line?', 'Delete it')) {
+      await run('note-delete', { noteId: Number(d.noteDelete) }, box.querySelector('.ot-msg'));
+    }
+    return;
+  }
+  if (d.me !== undefined) {
+    await O.pickMe();
+    drawMe();
+    render(outing);
+  }
+});
+
+el.addCrewBtn.addEventListener('click', addCrew);
+
+el.writeText.addEventListener('input', () => {
+  const n = el.writeText.value.length;
+  el.writeCount.textContent = n > 800 ? `${1000 - n} left` : '';
+});
+
+el.writeForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = el.writeText.value.trim();
+  if (!text) { el.writeMsg.textContent = 'Write something first.'; return; }
+  el.writeBtn.disabled = true;
+  const r = await run('note-add', { text }, el.writeMsg);
+  el.writeBtn.disabled = false;
+  if (r) { el.writeText.value = ''; el.writeCount.textContent = ''; }
+});
+
+// ── Load ────────────────────────────────────────────────────────────────────
+async function load({ quiet = false } = {}) {
+  if (!lakeId) {
+    el.errorMsg.textContent = 'This link doesn\'t say which lake. Open the outing from the Logbook.';
+    showState('errorState');
+    return;
+  }
+  if (!quiet) showState('loadingState');
+  try {
+    const [data, { anglers }] = await Promise.all([O.get(lakeId, date), O.lookups(), O.me.load()]);
+    if (!data.success) throw new Error(data.message);
+    anglersById = Object.fromEntries(anglers.map(a => [a.id, a]));
+    drawMe();
+    render(data.outing);
+    showState('outingState');
+  } catch (err) {
+    console.error('Outing: load failed', err);
+    if (quiet) return;
+    el.errorMsg.textContent = err.message && !/^HTTP|fetch/i.test(err.message)
+      ? err.message : 'Unable to load the outing. Please check your connection and try again.';
+    showState('errorState');
+  }
+}
+
+el.retryBtn.addEventListener('click', () => load());
+window.addEventListener('DOMContentLoaded', () => {
+  load();
+  // Today's outing keeps up with the rest of the crew, unless you're in the middle of something
+  setInterval(() => {
+    if (!outing || !outing.today || busy || document.hidden) return;
+    if (document.querySelector('.ot-sheet-wrap.open') || el.writeText.value
+        || el.logbook.querySelector('textarea')) return;
+    load({ quiet: true });
+  }, REFRESH_MS);
+});

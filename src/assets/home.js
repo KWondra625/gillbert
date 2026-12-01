@@ -1,6 +1,7 @@
-// Home page: the "On the line" ticker (the latest catches) and "Remember when?".
-// The ticker and Remember when read the same catch list Browse Catches uses, plus the
-// anglers (for photos) and, for the day's pick, that catch's media. No other server calls.
+// Home page: "Today on the ice" (the day's outing), the "On the line" ticker (the latest
+// catches) and "Remember when?". The ticker and Remember when read the same catch list Browse
+// Catches uses, plus the anglers (for photos) and, for the day's pick, that catch's media.
+// Today on the ice reads outings/get (outing-common.js).
 const HOME_CATCHES_URL = API_BASE + 'get-catches';
 const HOME_LOOKUP_URL = API_BASE + 'get-lookup-data';
 const HOME_MEDIA_URL = API_BASE + 'catch-media/get';
@@ -186,6 +187,82 @@ async function addRememberPhoto(card, c) {
   }
 }
 
+// ── Today on the ice ────────────────────────────────────────────────────────
+// The day's outing (outing-common.js): the score, the two big buttons, the milestones and the
+// last few things logged. Hidden on a day with no outing.
+const TODAY_TIMELINE = 3;
+let todayOuting = null;
+let todayBusy = false;
+
+function renderTodayOuting(o) {
+  const O = GillbertOuting;
+  todayOuting = o;
+  const card = document.getElementById('todayOuting');
+  const set = Object.fromEntries((o.milestones || []).map(m => [m.key, m]));
+  const miles = O.MILESTONES.map(def => {
+    const m = set[def.key];
+    return `<li><span>${def.icon} ${O.esc(def.label)}</span>${m && m.at
+      ? `<span class="ot-mile-set">${O.esc(O.time(m.at))} ✓</span>`
+      : `<button type="button" class="ot-mini" data-mile="${def.key}">Now</button>`}</li>`;
+  }).join('');
+  const recent = O.timeline(o).slice(-TODAY_TIMELINE).reverse();
+  card.innerHTML = `
+    <h2 id="todayOutingTitle"><span class="hard-only">❄️ Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
+    <p class="ot-sub">${O.esc(O.day(o.date))}${o.firstAt ? ` · out since ${O.esc(O.time(o.firstAt))}` : ''}</p>
+    ${O.scoreHtml(o.score)}
+    ${o.crew.length ? `<ul class="ot-who">${o.crew.map(c => `<li>${O.esc(c.name)}</li>`).join('')}</ul>` : ''}
+    <div class="ot-btns">
+      <button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Flag, no fish</button>
+      <a class="ot-btn ot-btn-fish" href="./catch-chat.html">🎣 Log a catch</a>
+    </div>
+    <ul class="ot-miles">${miles}</ul>
+    ${recent.length ? `<ul class="ot-tl">${recent.map(i => O.timelineItem(i, o)).join('')}</ul>` : ''}
+    <p class="ot-msg" id="todayOutingMsg" role="status"></p>
+    <a class="ot-open" href="${O.outingUrl(o.lakeId, o.date)}">Open the outing: the crew, the day and the logbook ›</a>`;
+  card.hidden = false;
+}
+
+async function todaySave(action, extra) {
+  const O = GillbertOuting;
+  const msg = document.getElementById('todayOutingMsg');
+  if (todayBusy || !todayOuting) return null;
+  msg.textContent = '';
+  if (!(await O.ensureMe())) return null;
+  todayBusy = true;
+  try {
+    const r = await O.save(todayOuting.lakeId, todayOuting.date, action, extra);
+    renderTodayOuting(r.outing);
+    return r;
+  } catch (err) {
+    document.getElementById('todayOutingMsg').textContent = err.message;
+    return null;
+  } finally {
+    todayBusy = false;
+  }
+}
+
+function setupTodayOuting() {
+  const card = document.getElementById('todayOuting');
+  card.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.mile) { await todaySave('milestone', { key: b.dataset.mile }); return; }
+    if (b.dataset.flag !== undefined) {
+      b.disabled = true;
+      const r = await todaySave('flag', { anglerId: GillbertOuting.me.id });
+      b.disabled = false;
+      const flag = r && r.outing.flags.find(f => f.id === r.id);
+      if (flag) GillbertOuting.flagSheet(r.outing, flag, renderTodayOuting);
+    }
+  });
+}
+
+async function loadTodayOuting() {
+  const O = GillbertOuting;
+  const [data] = await Promise.all([O.get(), O.me.load()]);
+  if (data && data.success && data.outing) renderTodayOuting(data.outing);
+}
+
 // ── Start ───────────────────────────────────────────────────────────────────
 async function loadHomeData() {
   const [catchesRaw, lookupRaw] = await Promise.all([
@@ -206,5 +283,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const welcome = GillbertSettings.get('welcomeLine');
   if (welcome) document.getElementById('welcomeLine').textContent = welcome;
   setupHeroReplay();
+  setupTodayOuting();
+  loadTodayOuting().catch(err => console.warn("Home: today's outing unavailable", err));
   loadHomeData().catch(err => console.warn('Home: catches unavailable', err));
 });

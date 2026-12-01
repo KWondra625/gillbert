@@ -10,6 +10,7 @@
   <script src="./assets/settings.js"></script>
   <script src="./assets/season.js"></script>
   <link rel="stylesheet" href="./assets/index.css" />
+  <link rel="stylesheet" href="./assets/outing.css" />
 </head>
 <body>
   <div class="home">
@@ -27,6 +28,10 @@
     </header>
 
     <main class="home-grid">
+      <!-- Today on the ice: shows only on a day with an outing (a catch, a missed flag, or
+           "We're heading out"), filled in by home.js -->
+      <section class="card ot-home" id="todayOuting" aria-labelledby="todayOutingTitle" hidden></section>
+
       <section class="card hero" aria-labelledby="heroTitle">
         <div class="hero-top">
           <button type="button" class="hero-art" id="heroArt" aria-label="Play the animation again">
@@ -104,6 +109,7 @@
   <script src="./assets/config.js"></script>
   <script src="./assets/admin.js"></script>
   <script src="./assets/avatar.js"></script>
+  <script src="./assets/outing-common.js"></script>
   <script src="./assets/home.js"></script>
 </body>
 </html>

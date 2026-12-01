@@ -1,0 +1,138 @@
+/* The Logbook and the outing page: the parts drawn straight on the sky (the outing cards
+ * themselves are in outing.css) */
+
+.lb-intro {
+  color: var(--gb-on-sky);
+  font-size: 15px;
+  line-height: 1.45;
+  margin: -6px 0 14px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.sr-only {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* When: the same pills as Fish of Fame */
+.lb-filter-label {
+  color: var(--gb-on-sky);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 4px 0 6px;
+  text-shadow: var(--gb-on-sky-shadow);
+  text-transform: uppercase;
+}
+
+.lb-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.lb-filter-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 20px;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+}
+
+.lb-filter-btn.active {
+  background: #fff;
+  border-color: #fff;
+  color: var(--gb-accent-700);
+}
+
+.lb-scope {
+  color: var(--gb-on-sky);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 14px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.lb-filter:has(+ .lb-scope.hidden) {
+  margin-bottom: 16px;
+}
+
+.lb-section {
+  color: var(--gb-on-sky);
+  font-size: 18px;
+  margin: 4px 0 10px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.lb-empty {
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: var(--gb-ink-3);
+  font-size: 14px;
+  margin: 0;
+  padding: 14px;
+}
+
+.lb-foot {
+  color: var(--gb-faint);
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 10px 0 0;
+}
+
+/* Today: one line and a button */
+.lb-today h2 {
+  margin-bottom: 4px;
+}
+
+.lb-today .ot-btns {
+  margin-top: 10px;
+}
+
+.lb-today-link {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  text-decoration: none;
+}
+
+.lb-today-link em {
+  color: var(--gb-accent-strong);
+  font-size: 22px;
+  font-style: normal;
+}
+
+.lb-elsewhere {
+  margin-top: 4px;
+  padding-left: 0;
+}
+
+.lb-back {
+  margin: 8px 0 24px;
+}
+
+/* The outing page's bottom link sits on the sky */
+:where(.layout-open) .lb-back {
+  background: var(--gb-btn-secondary-bg);
+  border-radius: var(--gb-radius-button);
+  color: var(--gb-btn-secondary-ink);
+  display: block;
+  font-weight: 700;
+  padding: 14px 12px;
+  text-align: center;
+  text-decoration: none;
+}
