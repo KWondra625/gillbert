@@ -5,6 +5,11 @@ const el = {
   loadingIndicator: document.getElementById('loadingIndicator'),
   content: document.getElementById('content'),
   groupFilter: document.getElementById('groupFilter'),
+  groupFilterLabel: document.getElementById('groupFilterLabel'),
+  seasonFilter: document.getElementById('seasonFilter'),
+  seasonScope: document.getElementById('seasonScope'),
+  seasonEmpty: document.getElementById('seasonEmpty'),
+  boards: document.querySelectorAll('.leaderboard-section'),
   topCatchesList: document.getElementById('topCatchesList'),
   fishSpeciesRecordsList: document.getElementById('fishSpeciesRecordsList'),
   topAnglersList: document.getElementById('topAnglersList'),
@@ -15,6 +20,7 @@ const el = {
 let allCatches = [];
 let groupsByAnglerId = {};
 let activeGroup = '';
+let activeSeason = 'all';   // 'this' | 'last' | 'all'
 
 function setStatus(msg) {
   el.status.textContent = msg;
@@ -158,7 +164,7 @@ function computeTopAnglers(catches) {
 // ── Rendering ────────────────────────────────────────────────────────────────────────────
 function renderTopCatches(list) {
   if (!list.length) {
-    el.topCatchesList.innerHTML = `<div class="rank-empty">No catches with recorded lengths yet.</div>`;
+    el.topCatchesList.innerHTML = `<div class="rank-empty">${emptyText('No catches with recorded lengths yet.', 'No fish with a length logged for')}</div>`;
     return;
   }
 
@@ -179,7 +185,7 @@ function renderTopCatches(list) {
 
 function renderFishSpeciesRecords(list) {
   if (!list.length) {
-    el.fishSpeciesRecordsList.innerHTML = `<div class="rank-empty">No fish species records yet.</div>`;
+    el.fishSpeciesRecordsList.innerHTML = `<div class="rank-empty">${emptyText('No fish species records yet.', 'No fish with a length logged for')}</div>`;
     return;
   }
 
@@ -200,7 +206,7 @@ function renderFishSpeciesRecords(list) {
 
 function renderTopAnglers(list, photosById) {
   if (!list.length) {
-    el.topAnglersList.innerHTML = `<div class="rank-empty">No anglers on the board yet.</div>`;
+    el.topAnglersList.innerHTML = `<div class="rank-empty">${emptyText('No anglers on the board yet.', 'No anglers on the board for')}</div>`;
     return;
   }
 
@@ -236,6 +242,7 @@ function renderTopAnglers(list, photosById) {
 
 // ── Group filter ─────────────────────────────────────────────────────────────────────────
 function renderGroupPills(allGroups) {
+  el.groupFilterLabel.classList.toggle('hidden', !allGroups.length);
   if (!allGroups.length) {
     el.groupFilter.classList.add('hidden');
     return;
@@ -265,8 +272,66 @@ function catchesForActiveGroup() {
   return allCatches.filter(c => (groupsByAnglerId[c.anglerId] || []).includes(activeGroup));
 }
 
+// ── Season filter ────────────────────────────────────────────────────────────────────────
+// This Season / Last Season (the same kind a year earlier: last winter's ice) / All Time.
+// Not remembered between visits yet; All Time each time the page opens.
+function activeSeasonRange() {
+  return activeSeason === 'all' ? null : GillbertWater.season(activeSeason === 'last' ? -1 : 0);   // season.js
+}
+
+// The catch's day where it was caught (as the catch pages show it), as YYYY-MM-DD
+function localDay(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function inActiveSeason(catches) {
+  const range = activeSeasonRange();
+  if (!range) return catches;
+  return catches.filter(c => {
+    const day = c.caughtWhen ? localDay(c.caughtWhen) : null;   // no date: not in any one season
+    return day != null && day >= range.from && day <= range.to;
+  });
+}
+
+// An empty board says why: in a season view, "<seasonStart> Hard water 2026–27 yet."
+function emptyText(allTimeText, seasonStart) {
+  const range = activeSeasonRange();
+  return range ? `${seasonStart} ${escapeHtml(range.label)} yet.` : allTimeText;
+}
+
+// No fish at all in this season (and group): one message instead of three empty boards
+function showWholeEmpty(isEmpty) {
+  el.boards.forEach(b => b.classList.toggle('hidden', isEmpty));
+  el.seasonEmpty.classList.toggle('hidden', !isEmpty);
+  if (!isEmpty) return;
+  const who = activeGroup ? ` by ${activeGroup}` : '';
+  el.seasonEmpty.textContent = `No fish logged${who} for ${activeSeasonRange().label} yet. Be the first! 🎣`;
+}
+
+function renderSeasonFilter() {
+  el.seasonFilter.querySelectorAll('[data-season]').forEach(b => {
+    const isActive = b.dataset.season === activeSeason;
+    b.classList.toggle('active', isActive);
+    b.setAttribute('aria-pressed', isActive);
+  });
+  const range = activeSeasonRange();
+  el.seasonScope.textContent = range ? range.label : '';
+  el.seasonScope.classList.toggle('hidden', !range);
+}
+
+el.seasonFilter.addEventListener('click', e => {
+  const b = e.target.closest('[data-season]');
+  if (!b || b.dataset.season === activeSeason) return;
+  activeSeason = b.dataset.season;
+  renderSeasonFilter();
+  renderLeaderboards();
+});
+
 function renderLeaderboards() {
-  const catches = catchesForActiveGroup();
+  const catches = inActiveSeason(catchesForActiveGroup());
+  showWholeEmpty(activeSeason !== 'all' && catches.length === 0);
   renderTopCatches(computeTopCatches(catches));
   renderFishSpeciesRecords(computeFishSpeciesRecords(catches));
   renderTopAnglers(computeTopAnglers(catches), photosByAnglerId);
