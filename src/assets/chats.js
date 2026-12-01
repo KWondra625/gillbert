@@ -131,7 +131,7 @@ function outcomeTag(c) {
   }
   if (c.status === 'open') return ['tag-live', '🟢 Open now'];
   if (c.status === 'ended') return ['tag-quiet', 'Ended, nothing logged'];
-  return ['tag-open', 'Not logged'];
+  return ['tag-open', 'No catch logged'];
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────

@@ -85,7 +85,7 @@ test.describe('the list', () => {
     const items = page.locator('#chatList .chat-item');
     await expect(items).toHaveCount(CHATS.length);
     const tags = await items.locator('.tag').allTextContents();
-    expect(tags).toEqual(['🟢 Open now', '🟢 Active now', '✅ Catch 26-146', '✅ 2 catches', 'Not logged',
+    expect(tags).toEqual(['🟢 Open now', '🟢 Active now', '✅ Catch 26-146', '✅ 2 catches', 'No catch logged',
       'Ended, nothing logged', '🤖 Ask Gillbert']);
     await expect(items.nth(2)).toContainText('Brian K');
     await expect(items.nth(2)).toContainText('🎣 Catch Chat');
