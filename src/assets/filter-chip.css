@@ -56,6 +56,11 @@
   font-weight: 400;
 }
 
+/* A value (": Kurt W") sits right after its label, without the chip's gap before the colon */
+.filter-chip-label + .filter-chip-value:not(:empty) {
+  margin-left: -6px;
+}
+
 .filter-chip.active .filter-chip-value {
   font-weight: 700;
 }

@@ -475,7 +475,7 @@ function updateGearChip() {
 // Toggle chip (not a dropdown picker) — label always shows a live pending count.
 function updatePendingChip() {
   const pendingCount = allCatches.filter(c => !c.verifiedAt).length;
-  el.filterPendingValue.textContent = ` (${pendingCount})`;
+  el.filterPendingValue.textContent = `\u00a0(${pendingCount})`;   // a kept space: "Pending Review (3)"
   el.filterPendingChip.classList.toggle('active', activeFilters.pendingOnly);
 }
 

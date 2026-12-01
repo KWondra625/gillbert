@@ -130,7 +130,7 @@ function outcomeTag(c) {
     return ['tag-logged', c.catches.length === 1 ? `✅ ${c.catches[0].catchNumber}` : `✅ ${c.catches.length} catches`];
   }
   if (c.status === 'open') return ['tag-live', '🟢 Open now'];
-  if (c.status === 'ended') return ['tag-quiet', 'Ended, nothing logged'];
+  if (c.status === 'ended') return ['tag-quiet', 'Ended, no catch'];
   return ['tag-open', 'No catch logged'];
 }
 

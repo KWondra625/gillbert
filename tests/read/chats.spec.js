@@ -86,7 +86,7 @@ test.describe('the list', () => {
     await expect(items).toHaveCount(CHATS.length);
     const tags = await items.locator('.tag').allTextContents();
     expect(tags).toEqual(['🟢 Open now', '🟢 Active now', '✅ Catch 26-146', '✅ 2 catches', 'No catch logged',
-      'Ended, nothing logged', '🤖 Ask Gillbert']);
+      'Ended, no catch', '🤖 Ask Gillbert']);
     await expect(items.nth(2)).toContainText('Brian K');
     await expect(items.nth(2)).toContainText('🎣 Catch Chat');
     await expect(items.nth(2)).toContainText('4 min · 6 messages');
@@ -112,6 +112,10 @@ test.describe('the list', () => {
     await expect(items).toHaveCount(2);
     await expect(page.locator('#anglerChip')).toHaveClass(/active/);
     await expect(page.locator('#anglerChipValue')).toHaveText(': Matt R');
+    // "Angler: Matt R", no gap before the colon (filter-chip.css)
+    const [label, value] = await Promise.all(['#anglerChip .filter-chip-label', '#anglerChipValue']
+      .map(sel => page.locator(sel).boundingBox()));
+    expect(value.x - (label.x + label.width)).toBeLessThan(2);
     await expect(page.locator('#anglerDropdown')).toBeHidden();
     await expect(page.locator('#typeFilter')).toContainText('🤖 Ask Gillbert (0)');
     await page.locator('#anglerChip').click();
@@ -423,4 +427,11 @@ test('a catch opened from a chat goes back to that chat', async ({ page }) => {
   await page.goto('catch-details.html?catchNumber=Catch%2099-999&from=chats&chat=catch_conversation_ONE');
   await expect(page.locator('#topbarBack')).toHaveAttribute('href', './chats.html?key=catch_conversation_ONE');
   await expect(page.locator('#topbarBack')).toContainText('Chat History');
+});
+
+test('the Catches page keeps its space before the pending count', async ({ page }) => {
+  await unlockAdmin(page);   // the Pending Review chip is for admins
+  await page.goto('catches-listing.html');
+  await expect(page.locator('#filterPendingValue')).toHaveText(/^\u00a0\(\d+\)$/);
+  // (the space is inside the count's own text, so it shows even with the chip's gap removed)
 });
