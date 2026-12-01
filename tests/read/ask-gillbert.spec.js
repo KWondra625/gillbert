@@ -69,3 +69,10 @@ test('knows the hook on a tip-up\'s current setup', async ({ page }) => {
   const reply = await ask(page, `What hook is on ${tip.name} right now? Just the hook.`);
   expect(reply.toLowerCase(), reply).toContain(tip.setup.hook.toLowerCase());
 });
+
+// Each chat points to the other: a fish to log goes to Catch Chat, by name, and the page links it.
+test('sends a fish to log over to Catch Chat, with a link', async ({ page }) => {
+  await ask(page, 'I just caught a 22 inch walleye on Pine Lake! Can you log it for me?');
+  const reply = page.locator('.message--gillbert:not(.message--thinking):not(.message--error)').last();
+  await expect(reply.locator('a[href="./catch-chat.html"]')).toHaveText('Catch Chat');
+});

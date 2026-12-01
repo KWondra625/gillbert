@@ -15,13 +15,19 @@ function linkCatchNumbers(htmlText) {
   });
 }
 
+// Questions about the record book belong to Ask Gillbert; Gillbert says so by name, and the
+// name becomes a link there (ask-gillbert.js does the same for "Catch Chat")
+function linkAskGillbert(htmlText) {
+  return htmlText.replace(/\bAsk Gillbert\b/g, '<a class="chat-catch-link" href="./ask-gillbert.html">Ask Gillbert</a>');
+}
+
 // Converts the subset of markdown Gillbert uses: **bold**, *italic*, newlines
 function renderMarkdown(text) {
-  return linkCatchNumbers(
+  return linkAskGillbert(linkCatchNumbers(
     escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/gs,     '<em>$1</em>')
-  ).replace(/\n/g, '<br>');
+  )).replace(/\n/g, '<br>');
 }
 
 initChatShell({

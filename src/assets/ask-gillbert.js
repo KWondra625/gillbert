@@ -11,6 +11,12 @@ function linkifyCatchNumbers(html) {
   });
 }
 
+// A fish to log belongs to Catch Chat; Gillbert says so by name, and the name becomes a link
+// there (catch-chat.js does the same for "Ask Gillbert")
+function linkCatchChat(html) {
+  return html.replace(/\bCatch Chat\b/g, '<a class="chat-catch-link" href="./catch-chat.html">Catch Chat</a>');
+}
+
 function renderGillbertReply(text) {
   // Sanitize LAST: linkifyCatchNumbers does a naive regex replace over the
   // whole HTML string (including inside tag attributes), which can produce
@@ -18,7 +24,7 @@ function renderGillbertReply(text) {
   // text. Running DOMPurify after linkification, not before, guarantees the
   // final output is still safe even if that replace corrupts intermediate
   // structure.
-  return DOMPurify.sanitize(linkifyCatchNumbers(marked.parse(text)));
+  return DOMPurify.sanitize(linkCatchChat(linkifyCatchNumbers(marked.parse(text))));
 }
 
 initChatShell({
