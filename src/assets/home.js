@@ -209,10 +209,10 @@ function renderTodayOuting(o) {
   card.innerHTML = `
     <h2 id="todayOutingTitle"><span class="hard-only">❄️ Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
     <p class="ot-sub">${O.esc(O.day(o.date))}${o.firstAt ? ` · out since ${O.esc(O.time(o.firstAt))}` : ''}</p>
-    ${O.scoreHtml(o.score)}
+    ${O.scoreHtml(o.score, o.tracked, { today: o.today })}
     ${o.crew.length ? `<ul class="ot-who">${o.crew.map(c => `<li>${O.esc(c.name)}</li>`).join('')}</ul>` : ''}
     <div class="ot-btns">
-      <button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Flag, no fish</button>
+      <button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Flag, no fish</button>
       <a class="ot-btn ot-btn-fish" href="./catch-chat.html">🎣 Log a catch</a>
     </div>
     <ul class="ot-miles">${miles}</ul>
@@ -284,7 +284,7 @@ function renderOutingPill(o) {
       pill.disabled = false;
     };
   } else {
-    pill.innerHTML = `${hard ? '❄️ Today on the ice' : '🚤 Today on the water'} · ${O.esc(o.lakeName)} <small>${o.score.fish} on ${o.score.flags}</small> ›`;
+    pill.innerHTML = `${hard ? '❄️ Today on the ice' : '🚤 Today on the water'} · ${O.esc(o.lakeName)} <small>${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</small> ›`;
     pill.onclick = () => { location.href = O.outingUrl(o.lakeId, o.date); };
   }
   pill.hidden = false;

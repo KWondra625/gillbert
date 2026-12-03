@@ -670,3 +670,38 @@ body.has-ticker .ot-pill {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* The orange tip-up flag in place of 🚩 (buttons, timeline, sheets) */
+.ot-flag-ico {
+  height: 1.15em;
+  vertical-align: -0.22em;
+  width: 1.15em;
+}
+
+.ot-ic .ot-flag-ico {
+  height: 18px;
+  vertical-align: -3px;
+  width: 18px;
+}
+
+/* "4 for 7": the fish stand out */
+.ot-sc b {
+  font-size: 1.3em;
+  font-weight: 900;
+}
+
+/* A day nobody kept score of: just its fish, quieter */
+.ot-sc-fish {
+  color: var(--gb-muted);
+  font-weight: 700;
+}
+
+.ot-untracked {
+  color: var(--gb-muted);
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.ot-pill .ot-sc-fish {
+  color: inherit;
+}

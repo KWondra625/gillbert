@@ -34,7 +34,7 @@ function renderToday(data) {
     const others = (data.outings || []).filter(x => x.lakeId !== o.lakeId);
     el.todayCard.innerHTML = `<a class="lb-today-link" href="${O.outingUrl(o.lakeId, o.date)}">
         <span><h2><span class="hard-only">❄️ Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
-        <span class="ot-sub">${O.esc(O.plural(o.crew.length, 'angler'))} out${o.firstAt ? ` since ${O.esc(O.time(o.firstAt))}` : ''} · ${o.score.fish} on ${o.score.flags}</span></span>
+        <span class="ot-sub">${O.esc(O.plural(o.crew.length, 'angler'))} out${o.firstAt ? ` since ${O.esc(O.time(o.firstAt))}` : ''} · ${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</span></span>
         <em aria-hidden="true">›</em></a>${others.length ? `<p class="ot-sub">Also today: ${others.map(x =>
         `<a href="${O.outingUrl(x.lakeId, data.date)}">${O.esc(x.lakeName)}</a>`).join(', ')}</p>` : ''}
       <button type="button" class="tertiary-button lb-elsewhere" id="headingOutBtn">Heading out somewhere else?</button>
@@ -80,7 +80,7 @@ function outingCard(x) {
   }
   const extras = x.lines ? ` · 📓 ${x.lines}` : '';
   return `<a class="ot-out" href="${O.outingUrl(x.lakeId, x.date)}">
-    <div class="ot-out-top"><span>${O.esc(x.lakeName)} · ${O.esc(O.day(x.date))}</span><em>${x.fish} on ${x.flags}</em></div>
+    <div class="ot-out-top"><span>${O.esc(x.lakeName)} · ${O.esc(O.day(x.date))}</span><em>${O.scoreLine(x.fish, x.flags, x.tracked)}</em></div>
     <div class="ot-out-meta">${O.esc(meta)}${extras}</div>
     ${hl ? `<div class="ot-out-hl">${hl}</div>` : ''}</a>`;
 }
@@ -89,10 +89,21 @@ function render(data) {
   const range = seasonRange();
   const t = data.totals;
   el.totalsLine.textContent = `${O.plural(t.outings, 'outing')} · ${O.plural(t.lakes, 'lake')}`;
-  el.totalScore.innerHTML = O.scoreHtml({ fish: t.fish, flags: t.flags });
-  el.anglerScores.innerHTML = data.anglers.map(a => `<li>${GillbertAvatar.html(anglersById[a.anglerId], a.name)}`
-    + `<span class="ot-crew-name">${O.esc(a.name)}<small>${O.plural(a.outings, 'outing')}</small></span>`
-    + `<span class="ot-crew-score">${a.fish} on ${a.flags}</span></li>`).join('');
+  // The score counts tracked outings only; fish from days nobody kept score of are added below
+  const untracked = t.fish - t.trackedFish;
+  el.totalScore.innerHTML = t.trackedOutings
+    ? O.scoreHtml({ fish: t.trackedFish, flags: t.trackedFlags }, true)
+      + `<p class="ot-untracked">On ${O.plural(t.trackedOutings, 'tracked outing')}${untracked
+        ? ` · plus ${untracked} fish on days flags weren’t tracked (${t.fish} in all)` : ''}</p>`
+    : O.scoreHtml({ fish: t.fish }, false);
+  el.anglerScores.innerHTML = data.anglers.map(a => {
+    const notes = [O.plural(a.outings, 'outing')];
+    if (a.trackedOutings && a.fish > a.trackedFish) notes.push(`${a.fish} fish in all`);
+    return `<li>${GillbertAvatar.html(anglersById[a.anglerId], a.name)}`
+      + `<span class="ot-crew-name">${O.esc(a.name)}<small>${O.esc(notes.join(' · '))}</small></span>`
+      + `<span class="ot-crew-score">${a.trackedOutings
+        ? O.scoreLine(a.trackedFish, a.trackedFlags, true) : O.scoreLine(a.fish, 0, false)}</span></li>`;
+  }).join('');
   el.outingList.innerHTML = data.outings.map(outingCard).join('');
   el.outingsEmpty.textContent = range
     ? `No outings logged for ${range.label} yet. Heading out? Start one above. 🎣`

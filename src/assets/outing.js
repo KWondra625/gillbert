@@ -54,7 +54,7 @@ function render(o) {
   el.sub.textContent = [O.day(o.date, { year: true }), O.span(o.firstAt, o.lastAt),
     o.iceInches != null ? `${Number(o.iceInches)}" of ice` : ''].filter(Boolean).join(' · ');
 
-  el.scoreBox.innerHTML = O.scoreHtml(o.score);
+  el.scoreBox.innerHTML = O.scoreHtml(o.score, o.tracked, { today: o.today });
   el.notStarted.textContent = o.today
     ? 'Nobody has logged anything here today yet. Heading out? Start the outing and the crew can follow along.'
     : 'Nothing was logged on this lake that day. You can still add a missed flag, who was out, or a line for the logbook.';
@@ -76,8 +76,8 @@ function renderActions(o) {
     btns.push('<button type="button" class="ot-btn ot-btn-fish ot-btn-wide" data-start>❄️ We\'re heading out</button>');
   }
   btns.push(o.today
-    ? '<button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Flag, no fish</button>'
-    : '<button type="button" class="ot-btn ot-btn-flag" data-flag>🚩 Add a missed flag</button>');
+    ? `<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Flag, no fish</button>`
+    : `<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Add a missed flag</button>`);
   btns.push(o.today
     ? '<a class="ot-btn ot-btn-soft" href="./catch-chat.html">🎣 Log a catch</a>'
     : '<a class="ot-btn ot-btn-soft" href="./log-catch.html">🎣 Log a catch</a>');
@@ -102,7 +102,7 @@ function renderMilestones(o) {
 
 function renderCrew(o) {
   const rows = [`<li class="ot-crew-all"><span class="ot-crew-name">Crew</span>`
-    + `<span class="ot-crew-score">${o.score.fish} on ${o.score.flags}</span></li>`];
+    + `<span class="ot-crew-score">${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</span></li>`];
   o.crew.forEach(c => {
     const notes = [];
     if (c.added && !c.fish && !c.misses) notes.push('was out');
@@ -110,7 +110,7 @@ function renderCrew(o) {
       && (O.isAdmin() || (O.me.id != null && (O.me.id === c.anglerId || O.me.id === c.addedById)));
     rows.push(`<li>${GillbertAvatar.html(anglersById[c.anglerId], c.name)}`
       + `<span class="ot-crew-name">${O.esc(c.name)}${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}</span>`
-      + `<span class="ot-crew-score">${c.fish} on ${c.flags}</span>`
+      + `<span class="ot-crew-score">${O.scoreLine(c.fish, c.flags, o.tracked)}</span>`
       + (canRemove ? `<button type="button" class="ot-x" data-remove="${c.anglerId}" aria-label="Take ${O.esc(c.name)} off the crew">×</button>` : '')
       + '</li>');
   });
@@ -181,10 +181,10 @@ async function run(action, extra, msgEl = el.actionMsg) {
 }
 
 // A small sheet with one time box ('HH:MM'); resolves the time, or null when cancelled
-function askTime(title) {
+function askTime(title, iconHtml = '') {
   return new Promise(resolve => {
     const sheet = O.sheetShell('otTimeSheet', `
-      <div class="ot-sheet-head"><b>${O.esc(title)}</b></div>
+      <div class="ot-sheet-head"><b>${iconHtml}${O.esc(title)}</b></div>
       <label class="ot-sheet-q" for="otTime">What time?</label>
       <input type="time" id="otTime" class="ot-field" value="12:00" />
       <button type="button" class="primary-button ot-done" data-ok>Save</button>
@@ -221,7 +221,7 @@ async function logFlag() {
   let extra = { anglerId: O.me.id };
   if (!outing.today) {
     if (!(await O.ensureMe())) return;
-    const t = await askTime('🚩 A missed flag');
+    const t = await askTime('A missed flag', `${O.FLAG_ICON} `);
     if (!t) return;
     extra = { anglerId: O.me.id, time: t };
   }

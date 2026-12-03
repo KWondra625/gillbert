@@ -10,6 +10,10 @@
 -- The score: a catch already means a flag went up, so only missed flags are logged.
 --   fish = the day's catches; flags = fish + missed flags. Per angler the same, with the missed
 --   flags marked as theirs. Unmarked missed flags count for the crew only.
+--   Only a tracked outing has a score: one someone started ("We're heading out"), logged a missed
+--   flag on, or marked a milestone on. Any other lake-day (every day before outings existed, or a
+--   catch logged with nobody keeping track) only knows its fish: `tracked` is false and the pages
+--   show "3 fish", never "3 for 3". Season scores count tracked outings only; all fish separately.
 --
 -- Three endpoints, each a single call (request values go over as one bound parameter, $1):
 --   outings/get    SELECT outing_get($1::jsonb)     one outing { lakeId, date }, or today's { }
@@ -128,6 +132,16 @@ LANGUAGE sql STABLE AS $$
   LEFT JOIN outings o ON o.body_of_water_id = x.lake_id AND o.outing_date = x.day
 $$;
 
+-- Is the outing being kept score of: started, a missed flag, or a milestone (see the top)
+CREATE OR REPLACE FUNCTION outing_tracked(p_outing int) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT coalesce((
+    SELECT o.started_at IS NOT NULL OR o.started_by_angler_id IS NOT NULL OR o.shack_up_at IS NOT NULL
+        OR o.lines_in_at IS NOT NULL OR o.last_line_out_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM outing_flags f WHERE f.outing_id = o.id)
+    FROM outings o WHERE o.id = p_outing), false)
+$$;
+
 -- Who was on each outing, and their score: anyone with a catch, a missed flag marked as theirs,
 -- or added by hand. `added` says there's a by-hand row (the only kind "remove" takes away).
 CREATE OR REPLACE FUNCTION outing_crew(p_from date, p_to date)
@@ -210,6 +224,7 @@ SELECT jsonb_build_object(
   'today', p_day = outing_today(),
   'exists', EXISTS (SELECT 1 FROM o) OR EXISTS (SELECT 1 FROM ca),
   'id', (SELECT id FROM o),
+  'tracked', outing_tracked((SELECT id FROM o)),
   'iceInches', (SELECT ice_inches FROM o),
   'startedAt', (SELECT started_at FROM o),
   'firstAt', (SELECT first_at FROM times),
@@ -292,7 +307,8 @@ END $$;
 
 -- ── outings/list ────────────────────────────────────────────────────────────────────────────
 -- { from, to } (either may be left out: all time). Newest first:
--- { outings: [...], totals: { outings, lakes, fish, flags }, anglers: [{ anglerId, name, fish, flags, outings }] }
+-- { outings: [{ ..., tracked }], totals: { outings, lakes, fish, flags, trackedOutings, trackedFish, trackedFlags },
+--   anglers: [{ anglerId, name, fish, flags, outings, trackedOutings, trackedFish, trackedFlags }] }
 CREATE OR REPLACE FUNCTION outings_list(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
 WITH args AS (
@@ -310,7 +326,7 @@ ca AS (SELECT d.lake_id, d.day, c.id, c.catch_number, c.caught_when, c.length_in
        JOIN fish_species fs ON fs.id = c.fish_species_id),
 fl AS (SELECT d.lake_id, d.day, f.flagged_at FROM d JOIN outing_flags f ON f.outing_id = d.outing_id),
 one AS (
-  SELECT d.lake_id, d.day, w.name AS lake_name, d.outing_id,
+  SELECT d.lake_id, d.day, w.name AS lake_name, d.outing_id, outing_tracked(d.outing_id) AS tracked,
     (SELECT count(*) FROM ca WHERE ca.lake_id = d.lake_id AND ca.day = d.day) AS fish,
     (SELECT count(*) FROM fl WHERE fl.lake_id = d.lake_id AND fl.day = d.day) AS misses,
     (SELECT jsonb_agg(cr.name ORDER BY cr.fish DESC, lower(cr.name)) FROM cr
@@ -338,7 +354,7 @@ SELECT jsonb_build_object(
   'from', CASE WHEN (SELECT f FROM args) > date '1900-01-01' THEN (SELECT f FROM args) END,
   'to', CASE WHEN (SELECT t FROM args) < date '2999-12-31' THEN (SELECT t FROM args) END,
   'outings', coalesce((SELECT jsonb_agg(jsonb_build_object(
-      'lakeId', lake_id, 'lakeName', lake_name, 'date', day, 'id', outing_id,
+      'lakeId', lake_id, 'lakeName', lake_name, 'date', day, 'id', outing_id, 'tracked', tracked,
       'fish', fish, 'misses', misses, 'flags', fish + misses, 'crew', coalesce(crew, '[]'::jsonb),
       'firstAt', first_at, 'lastAt', last_at, 'biggest', biggest, 'firstLine', first_line, 'lines', lines)
       ORDER BY day DESC, last_at DESC NULLS LAST, lower(lake_name)) FROM one), '[]'::jsonb),
@@ -347,12 +363,21 @@ SELECT jsonb_build_object(
       'lakes', (SELECT count(DISTINCT lake_id) FROM one),
       'fish', (SELECT coalesce(sum(fish), 0) FROM one),
       'misses', (SELECT coalesce(sum(misses), 0) FROM one),
-      'flags', (SELECT coalesce(sum(fish + misses), 0) FROM one)),
+      'flags', (SELECT coalesce(sum(fish + misses), 0) FROM one),
+      'trackedOutings', (SELECT count(*) FROM one WHERE tracked),
+      'trackedFish', (SELECT coalesce(sum(fish), 0) FROM one WHERE tracked),
+      'trackedFlags', (SELECT coalesce(sum(fish + misses), 0) FROM one WHERE tracked)),
   'anglers', coalesce((SELECT jsonb_agg(jsonb_build_object(
       'anglerId', angler_id, 'name', name, 'fish', fish, 'misses', misses, 'flags', fish + misses,
-      'outings', outings) ORDER BY fish DESC, fish + misses DESC, lower(name))
-    FROM (SELECT angler_id, name, sum(fish)::int AS fish, sum(misses)::int AS misses, count(*)::int AS outings
-          FROM cr GROUP BY angler_id, name) x), '[]'::jsonb)
+      'outings', outings, 'trackedOutings', t_outings, 'trackedFish', t_fish, 'trackedFlags', t_flags)
+      ORDER BY t_fish DESC, t_flags DESC, fish DESC, lower(name))
+    FROM (SELECT cr.angler_id, cr.name, sum(cr.fish)::int AS fish, sum(cr.misses)::int AS misses,
+                 count(*)::int AS outings,
+                 (count(*) FILTER (WHERE one.tracked))::int AS t_outings,
+                 coalesce(sum(cr.fish) FILTER (WHERE one.tracked), 0)::int AS t_fish,
+                 coalesce(sum(cr.fish + cr.misses) FILTER (WHERE one.tracked), 0)::int AS t_flags
+          FROM cr JOIN one ON one.lake_id = cr.lake_id AND one.day = cr.day
+          GROUP BY cr.angler_id, cr.name) x), '[]'::jsonb)
 )
 $$;
 
@@ -580,7 +605,7 @@ BEGIN
     END LOOP;
     FOR r IN SELECT p.oid::regprocedure AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
              WHERE n.nspname = current_schema() AND p.proname IN ('outing_day', 'outing_today', 'outing_date_arg',
-               'outing_time_arg', 'outing_fail', 'outing_days', 'outing_crew', 'outing_detail', 'outing_get',
+               'outing_time_arg', 'outing_fail', 'outing_days', 'outing_tracked', 'outing_crew', 'outing_detail', 'outing_get',
                'outings_list', 'outing_save') LOOP
       EXECUTE format('ALTER FUNCTION %s OWNER TO gillbert_fullaccess', r.f);
     END LOOP;
@@ -589,12 +614,12 @@ END $$;
 
 COMMIT;
 
--- Check: 4 tables, 11 functions; today's get and the list answer
+-- Check: 4 tables, 12 functions; today's get and the list answer
 SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()
          AND table_name IN ('outings', 'outing_anglers', 'outing_flags', 'outing_logbook_entries')) AS outing_tables,
        (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = current_schema() AND p.proname IN ('outing_day', 'outing_today', 'outing_date_arg',
-           'outing_time_arg', 'outing_fail', 'outing_days', 'outing_crew', 'outing_detail', 'outing_get',
+           'outing_time_arg', 'outing_fail', 'outing_days', 'outing_tracked', 'outing_crew', 'outing_detail', 'outing_get',
            'outings_list', 'outing_save')) AS outing_functions,
        (outing_get('{}')->>'success')::boolean AS get_answers,
        (outings_list('{}')->>'success')::boolean AS list_answers;

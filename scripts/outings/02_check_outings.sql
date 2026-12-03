@@ -35,6 +35,7 @@ BEGIN
   ASSERT (o->>'exists')::boolean AND o->>'id' IS NULL, 'catch only: exists without a row';
   ASSERT (o->'score'->>'fish')::int = 1 AND (o->'score'->>'flags')::int = 1, 'catch only: 1 on 1';
   ASSERT o->'crew'->0->>'anglerId' = a::text, 'catch only: catcher on the crew';
+  ASSERT (o->>'tracked')::boolean = false, 'catch only: not tracked';
   ASSERT outing_get('{}')->'outing'->>'lakeId' = v_lake::text, 'today: the home card finds it';
 
   -- Guards
@@ -54,6 +55,7 @@ BEGIN
   ASSERT r->>'success' = 'true', 'start: ' || coalesce(r->>'message', '');
   o := r->'outing';
   ASSERT o->>'id' IS NOT NULL AND o->>'startedAt' IS NOT NULL, 'start: row and time';
+  ASSERT (o->>'tracked')::boolean, 'start: tracked';
   ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(o->'crew') x WHERE x->>'anglerId' = b::text AND (x->>'added')::boolean),
     'start: B on the crew';
   r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_lake, 'byAnglerId', b));
@@ -151,6 +153,23 @@ BEGIN
   ASSERT (SELECT x->'firstLine'->>'text' FROM jsonb_array_elements(r->'outings') x
            WHERE x->>'lakeId' = v_lake::text AND x->>'date' = v_today) = 'Slow morning.', 'list: first line';
   ASSERT (outings_list('{"from": "junk"}')->>'success')::boolean, 'list: junk dates ignored';
+
+  -- An old day with only a catch and a logbook line: fish only, not tracked, not in the score
+  INSERT INTO catches (record_source, angler_id, fish_species_id, body_of_water_id, caught_when, length_in_inches, notes)
+  VALUES ('Outings check', c, v_species, v_lake, (outing_today() - 5)::timestamp + time '10:00', 15, 'outings check');
+  r := outing_save(jsonb_build_object('action', 'note-add', 'lakeId', v_lake, 'byAnglerId', c,
+                                      'date', (outing_today() - 5)::text, 'text', 'Old day.'));
+  ASSERT r->>'success' = 'true' AND (r->'outing'->>'tracked')::boolean = false, 'a line alone does not track';
+  r := outings_list(jsonb_build_object('from', (outing_today() - 7)::text, 'to', v_today));
+  ASSERT (SELECT (x->>'tracked')::boolean FROM jsonb_array_elements(r->'outings') x
+           WHERE x->>'lakeId' = v_lake::text AND x->>'date' = (outing_today() - 5)::text) = false, 'list: old day untracked';
+  ASSERT (SELECT (x->>'tracked')::boolean FROM jsonb_array_elements(r->'outings') x
+           WHERE x->>'lakeId' = v_lake::text AND x->>'date' = (outing_today() - 3)::text), 'list: a past flag tracks';
+  ASSERT (r->'totals'->>'fish')::int - (r->'totals'->>'trackedFish')::int
+       = (SELECT coalesce(sum((x->>'fish')::int), 0) FROM jsonb_array_elements(r->'outings') x WHERE NOT (x->>'tracked')::boolean),
+    'list: untracked fish kept out of the score';
+  ASSERT (SELECT (x->>'trackedFish')::int < (x->>'fish')::int FROM jsonb_array_elements(r->'anglers') x
+           WHERE x->>'anglerId' = c::text), 'list: C''s old-day fish not in C''s score';
 
   r := outing_save(jsonb_build_object('action', 'note-delete', 'lakeId', v_lake, 'byAnglerId', a, 'noteId', v_note));
   ASSERT r->>'success' = 'true' AND jsonb_array_length(r->'outing'->'logbook') = 0, 'A deletes own line';

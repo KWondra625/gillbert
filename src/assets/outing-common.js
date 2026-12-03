@@ -149,7 +149,7 @@
       const f = item.f;
       const extra = [f.anglerName || 'Whose? Not marked', f.tipUp].filter(Boolean).join(' · ');
       const mine = undo && (isAdmin() || (me.id && f.loggedById === me.id));
-      return `<li data-flag-id="${f.id}"><span class="ot-tm">${esc(time(f.at))}</span><span class="ot-ic" aria-hidden="true">🚩</span>`
+      return `<li data-flag-id="${f.id}"><span class="ot-tm">${esc(time(f.at))}</span><span class="ot-ic" aria-hidden="true">${FLAG_ICON}</span>`
         + `<span class="ot-what">Flag, no fish<small>${esc(extra)}</small></span>`
         + (mine ? `<button type="button" class="ot-mini" data-flag-edit="${f.id}">Edit</button>` : '') + '</li>';
     }
@@ -159,10 +159,27 @@
       + `<span class="ot-what">${esc(def.label)}${m.byName ? `<small>${esc(m.byName)}</small>` : ''}</span></li>`;
   }
 
-  // The score block: big fish number, "fish on 8 flags", and the share
-  function scoreHtml(score) {
+  // The orange tip-up flag (the Gear icon), in place of the 🚩 emoji
+  const FLAG_ICON = '<img class="ot-flag-ico" src="./assets/tipup-icon.svg" alt="" />';
+
+  // The short score: "4 for 7" (4 fish on 7 flags, the 4 stands out) on a tracked outing; a day
+  // nobody kept score of only knows its fish: "3 fish", never "3 for 3"
+  function scoreLine(fish, flags, tracked) {
+    return tracked
+      ? `<span class="ot-sc"><b>${fish}</b> for ${flags}</span>`
+      : `<span class="ot-sc ot-sc-fish">${fish} fish</span>`;
+  }
+
+  // The score block: big fish number, "for 8 flags", and the share. Not tracked: the fish and why
+  function scoreHtml(score, tracked, { today = false } = {}) {
+    if (!tracked) {
+      return `<div class="ot-score"><span class="ot-big">${score.fish}</span><span class="ot-on">fish</span></div>`
+        + `<p class="ot-untracked">${today
+          ? 'No score yet: it starts with the first missed flag or milestone.'
+          : 'Flags weren’t tracked this day, so it’s fish only.'}</p>`;
+    }
     return `<div class="ot-score"><span class="ot-big">${score.fish}</span>`
-      + `<span class="ot-on">${score.fish === 1 ? 'fish' : 'fish'} on ${plural(score.flags, 'flag')}</span>`
+      + `<span class="ot-on">for ${plural(score.flags, 'flag')}</span>`
       + (score.flags ? `<span class="ot-pct" title="Flags that turned into fish">${pct(score.fish, score.flags)}</span>` : '')
       + '</div>';
   }
@@ -211,7 +228,7 @@
     const chip = (kind, id, label, on) =>
       `<button type="button" class="ot-chip${on ? ' on' : ''}" data-${kind}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
     const draw = () => `
-      <div class="ot-sheet-head"><b>🚩 Flag logged · ${esc(time(flag.at))}</b>
+      <div class="ot-sheet-head"><b>${FLAG_ICON} Flag logged · ${esc(time(flag.at))}</b>
         <button type="button" class="ot-undo" data-undo>Undo</button></div>
       <p class="ot-sheet-q">Whose flag was it? <span>(optional)</span></p>
       <div class="ot-chips">${crew.map(a => chip('angler', a.id, a.id === me.id ? `Me (${a.name})` : a.name, a.id === anglerId)).join('')}
@@ -312,6 +329,6 @@
   window.GillbertOuting = {
     MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut,
     time, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
-    timeline, timelineItem, scoreHtml, flagSheet, sheetShell, close,
+    timeline, timelineItem, scoreHtml, scoreLine, FLAG_ICON, flagSheet, sheetShell, close,
   };
 })();

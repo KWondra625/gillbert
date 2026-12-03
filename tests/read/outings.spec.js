@@ -22,7 +22,7 @@ const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.to
 
 function outing(overrides = {}) {
   return {
-    lakeId: 1, lakeName: 'Pine Lake', date: localToday(), today: true, exists: true, id: 40,
+    lakeId: 1, lakeName: 'Pine Lake', date: localToday(), today: true, exists: true, id: 40, tracked: true,
     iceInches: 14, startedAt: at(6, 40), firstAt: at(6, 40), lastAt: at(9, 42),
     milestones: [
       { key: 'shackUp', at: at(6, 40), byId: 1, byName: 'Kurt W' },
@@ -94,18 +94,23 @@ async function mockOutings(page, state = {}) {
 
 const LIST = {
   success: true,
-  totals: { outings: 3, lakes: 2, fish: 5, misses: 9, flags: 14 },
+  totals: { outings: 3, lakes: 2, fish: 5, misses: 8, flags: 13, trackedOutings: 2, trackedFish: 3, trackedFlags: 11 },
   anglers: [
-    { anglerId: 2, name: 'Brian K', fish: 3, misses: 2, flags: 5, outings: 2 },
-    { anglerId: 1, name: 'Kurt W', fish: 2, misses: 3, flags: 5, outings: 3 },
+    { anglerId: 2, name: 'Brian K', fish: 3, misses: 2, flags: 5, outings: 2, trackedOutings: 2, trackedFish: 3, trackedFlags: 5 },
+    { anglerId: 1, name: 'Kurt W', fish: 2, misses: 3, flags: 5, outings: 3, trackedOutings: 2, trackedFish: 0, trackedFlags: 3 },
+    { anglerId: 3, name: 'Korey S', fish: 1, misses: 0, flags: 1, outings: 1, trackedOutings: 0, trackedFish: 0, trackedFlags: 0 },
   ],
   outings: [
-    { lakeId: 1, lakeName: 'Pine Lake', date: '2026-12-13', id: 40, fish: 3, misses: 5, flags: 8,
+    { lakeId: 1, lakeName: 'Pine Lake', date: '2026-12-13', id: 40, tracked: true, fish: 3, misses: 5, flags: 8,
       crew: ['Brian K', 'Kurt W'], firstAt: '2026-12-13T12:40:00Z', lastAt: '2026-12-13T21:10:00Z',
       biggest: { length: 24, species: 'Walleye', anglerName: 'Brian K', catchNumber: 'Catch 26-161' }, firstLine: null, lines: 3 },
-    { lakeId: 5, lakeName: 'Grass Lake', date: '2026-12-06', id: 41, fish: 0, misses: 3, flags: 3,
+    { lakeId: 5, lakeName: 'Grass Lake', date: '2026-12-06', id: 41, tracked: true, fish: 0, misses: 3, flags: 3,
       crew: ['Matt E'], firstAt: '2026-12-06T14:00:00Z', lastAt: '2026-12-06T17:45:00Z',
       biggest: null, firstLine: { text: 'Flags all morning, nothing stuck.', anglerName: 'Matt E' }, lines: 1 },
+    // A day from before the Logbook: catches only, so no score
+    { lakeId: 1, lakeName: 'Pine Lake', date: '2025-01-10', id: null, tracked: false, fish: 2, misses: 0, flags: 2,
+      crew: ['Kurt W', 'Korey S'], firstAt: '2025-01-10T15:00:00Z', lastAt: '2025-01-10T18:00:00Z',
+      biggest: { length: 20, species: 'Walleye', anglerName: 'Kurt W', catchNumber: 'Catch 25-012' }, firstLine: null, lines: 0 },
   ],
 };
 
@@ -126,7 +131,7 @@ test.describe('Today on the ice (home page)', () => {
     const card = page.locator('#todayOuting');
     await expect(card).toBeVisible();
     await expect(card.locator('h2')).toContainText('Pine Lake');
-    await expect(card.locator('.ot-score')).toContainText('2fish on 4 flags');
+    await expect(card.locator('.ot-score')).toContainText('2for 4 flags');
     await expect(card.locator('.ot-pct')).toHaveText('50%');
     await expect(card.locator('.ot-who li')).toHaveText(['Brian K', 'Kurt W', 'Korey S', 'Matt E']);
     await expect(card.locator('.ot-miles li')).toHaveCount(3);
@@ -190,9 +195,9 @@ test.describe('The outing page', () => {
     await expect(page.locator('#outingSub')).toContainText('14" of ice');
     const crew = page.locator('#crewList li');
     await expect(crew.nth(0)).toContainText('Crew');
-    await expect(crew.nth(0)).toContainText('2 on 4');
+    await expect(crew.nth(0)).toContainText('2 for 4');
     await expect(crew.nth(1)).toContainText('Brian K');
-    await expect(crew.nth(1)).toContainText('1 on 1');
+    await expect(crew.nth(1)).toContainText('1 for 1');
     await expect(crew.filter({ hasText: 'Matt E' })).toContainText('was out');
     await expect(crew.filter({ hasText: 'not marked' })).toContainText('1');
     const day = page.locator('#timeline li');
@@ -202,10 +207,12 @@ test.describe('The outing page', () => {
     await expect(day.nth(1).locator('a')).toHaveAttribute('href', /catch-details\.html\?catchNumber=Catch%2026-157&from=outing&lakeId=1&date=/);
     await expect(day.nth(3)).toContainText('Korey S · KW 24-02');
     await expect(day.nth(4)).toContainText('Whose? Not marked');
+    await expect(day.nth(4).locator('.ot-ic img.ot-flag-ico')).toHaveAttribute('src', './assets/tipup-icon.svg');
     await expect(page.locator('#photos img')).toHaveCount(1);
     await expect(page.locator('#logbook .ot-entry')).toHaveCount(2);
     // On today's outing: the big flag button and catch link; milestones say Now
-    await expect(page.locator('[data-flag]')).toHaveText('🚩 Flag, no fish');
+    await expect(page.locator('[data-flag]')).toHaveText('Flag, no fish');
+    await expect(page.locator('[data-flag] img.ot-flag-ico')).toBeVisible();
     await expect(page.locator('#milestones [data-mile="linesIn"]')).toHaveText('Now');
   });
 
@@ -250,13 +257,26 @@ test.describe('The outing page', () => {
     const past = outing({ date: '2026-12-06', today: false });
     const state = await mockOutings(page, { outing: past, after: past });
     await page.goto('outing.html?lakeId=1&date=2026-12-06');
-    await expect(page.locator('[data-flag]')).toHaveText('🚩 Add a missed flag');
+    await expect(page.locator('[data-flag]')).toHaveText('Add a missed flag');
     await expect(page.locator('#milestones [data-mile="linesIn"]')).toHaveText('Set time');
     await page.locator('[data-flag]').click();
     await page.locator('#otTime').fill('13:20');
     await page.locator('#otTimeSheet [data-ok]').click();
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'flag', date: '2026-12-06', time: '13:20', anglerId: 1 });
+  });
+
+  test('a day nobody kept score of shows its fish only, never "N for N"', async ({ page }) => {
+    const old = outing({ date: '2025-01-10', today: false, id: null, tracked: false, milestones: null, iceInches: null,
+      flags: [], logbook: [], unassignedMisses: 0, score: { fish: 2, misses: 0, flags: 2 },
+      crew: [{ anglerId: 2, name: 'Brian K', fish: 2, misses: 0, flags: 2, added: false, addedById: null }] });
+    await mockOutings(page, { outing: old });
+    await page.goto('outing.html?lakeId=1&date=2025-01-10');
+    await expect(page.locator('#scoreBox .ot-score')).toHaveText('2fish');
+    await expect(page.locator('#scoreBox')).toContainText('Flags weren’t tracked this day');
+    await expect(page.locator('#scoreBox .ot-pct')).toHaveCount(0);
+    await expect(page.locator('#crewList li').nth(0)).toContainText('2 fish');
+    await expect(page.locator('#crewList')).not.toContainText(' for ');
   });
 
   test('a lake-day with nothing yet, today: "We\'re heading out" starts it', async ({ page }) => {
@@ -314,13 +334,21 @@ test.describe('The Logbook', () => {
     const state = await mockOutings(page);
     await page.goto('logbook.html');
     await expect(page.locator('#totalsLine')).toHaveText('3 outings · 2 lakes');
-    await expect(page.locator('#totalScore')).toContainText('5fish on 14 flags');
-    await expect(page.locator('#anglerScores li')).toHaveCount(2);
-    await expect(page.locator('#anglerScores li').first()).toContainText('Brian K');
-    await expect(page.locator('#anglerScores li').first()).toContainText('3 on 5');
+    // The score counts tracked outings only; the old day's fish are told apart
+    await expect(page.locator('#totalScore .ot-score')).toContainText('3for 11 flags');
+    await expect(page.locator('#totalScore')).toContainText('On 2 tracked outings · plus 2 fish on days flags weren’t tracked (5 in all)');
+    const scores = page.locator('#anglerScores li');
+    await expect(scores).toHaveCount(3);
+    await expect(scores.nth(0)).toContainText('Brian K');
+    await expect(scores.nth(0)).toContainText('3 for 5');
+    await expect(scores.nth(1)).toContainText('0 for 3');
+    await expect(scores.nth(1)).toContainText('2 fish in all');
+    await expect(scores.nth(2)).toContainText('1 fish');
+    await expect(scores.nth(2)).not.toContainText(' for ');
     const cards = page.locator('#outingList .ot-out');
-    await expect(cards).toHaveCount(2);
-    await expect(cards.nth(0)).toContainText('3 on 8');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0).locator('em')).toHaveText('3 for 8');
+    await expect(cards.nth(2).locator('em')).toHaveText('2 fish');
     await expect(cards.nth(0)).toContainText('🏆 24" Walleye, Brian K');
     await expect(cards.nth(0)).toHaveAttribute('href', './outing.html?lakeId=1&date=2026-12-13');
     await expect(cards.nth(1)).toContainText('"Flags all morning, nothing stuck." Matt E');
@@ -331,8 +359,8 @@ test.describe('The Logbook', () => {
     await page.clock.setFixedTime(new Date('2026-12-20T12:00:00'));
     const state = await mockOutings(page);
     await page.goto('logbook.html');
-    await expect(page.locator('#outingList .ot-out')).toHaveCount(2);
-    state.list = { success: true, totals: { outings: 0, lakes: 0, fish: 0, misses: 0, flags: 0 }, anglers: [], outings: [] };
+    await expect(page.locator('#outingList .ot-out')).toHaveCount(3);
+    state.list = { success: true, totals: { outings: 0, lakes: 0, fish: 0, misses: 0, flags: 0, trackedOutings: 0, trackedFish: 0, trackedFlags: 0 }, anglers: [], outings: [] };
     await page.locator('[data-season="last"]').click();
     await expect(page.locator('#seasonScope')).toHaveText('Hard water 2025–26');
     await expect.poll(() => state.lists.at(-1)).toEqual({ from: '2025-11-01', to: '2026-03-31' });
