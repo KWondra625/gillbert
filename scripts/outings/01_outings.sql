@@ -11,9 +11,16 @@
 --   fish = the day's catches; flags = fish + missed flags. Per angler the same, with the missed
 --   flags marked as theirs. Unmarked missed flags count for the crew only.
 --   Only a tracked outing has a score: one someone started ("We're heading out"), logged a missed
---   flag on, or marked a milestone on. Any other lake-day (every day before outings existed, or a
---   catch logged with nobody keeping track) only knows its fish: `tracked` is false and the pages
---   show "3 fish", never "3 for 3". Season scores count tracked outings only; all fish separately.
+--   flag on, or marked a milestone on, on the day itself. Any other lake-day (every day before
+--   outings existed, or a catch logged with nobody keeping track) only knows its fish: `tracked`
+--   is false and the pages show "3 fish", never "3 for 3". Season scores count tracked outings
+--   only; all fish separately.
+--
+-- Legacy days: `is_legacy` marks an outing row made for a day already past (03_legacy_days.sql
+-- makes one for every past lake-day with catches). A past day is fish only until an admin turns
+-- on scoring for it ("keep-score", score_kept_at); after that only an admin adds its flags and
+-- times, and a flag's time is optional ("7 flags" from memory). Today's flags always get a time.
+-- Logbook lines and crew adds are open to anyone on any day.
 --
 -- Three endpoints, each a single call (request values go over as one bound parameter, $1):
 --   outings/get    SELECT outing_get($1::jsonb)     one outing { lakeId, date }, or today's { }
@@ -37,12 +44,19 @@ CREATE TABLE IF NOT EXISTS outings (
     lines_in_by INT REFERENCES anglers(id) ON DELETE SET NULL,
     last_line_out_at TIMESTAMPTZ,
     last_line_out_by INT REFERENCES anglers(id) ON DELETE SET NULL,
+    is_legacy boolean NOT NULL DEFAULT false,                        -- made for a day already past
+    score_kept_at TIMESTAMPTZ,                                       -- an admin turned on scoring (past days)
+    score_kept_by INT REFERENCES anglers(id) ON DELETE SET NULL,
     created_by_angler_id INT REFERENCES anglers(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT outings_lake_day UNIQUE (body_of_water_id, outing_date)
 );
 CREATE INDEX IF NOT EXISTS outings_outing_date ON outings (outing_date);
+-- Added after the first Staging run (no-ops on a fresh database)
+ALTER TABLE outings ADD COLUMN IF NOT EXISTS is_legacy boolean NOT NULL DEFAULT false;
+ALTER TABLE outings ADD COLUMN IF NOT EXISTS score_kept_at TIMESTAMPTZ;
+ALTER TABLE outings ADD COLUMN IF NOT EXISTS score_kept_by INT REFERENCES anglers(id) ON DELETE SET NULL;
 
 -- Who was out, added by hand ("Add someone"). Anyone with a catch or a flag that day is on the
 -- crew anyway; a row here as well does no harm.
@@ -54,16 +68,19 @@ CREATE TABLE IF NOT EXISTS outing_anglers (
     PRIMARY KEY (outing_id, angler_id)
 );
 
--- Missed flags ("🚩 Flag, no fish"). Whose flag and which tip-up are optional.
+-- Missed flags ("Flag, no fish"). Whose flag and which tip-up are optional; so is the time on a
+-- past day's flag, filled in later by an admin.
 CREATE TABLE IF NOT EXISTS outing_flags (
     id SERIAL PRIMARY KEY,
     outing_id INT NOT NULL REFERENCES outings(id) ON DELETE CASCADE,
-    flagged_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    flagged_at TIMESTAMPTZ,
     angler_id INT REFERENCES anglers(id) ON DELETE SET NULL,
     gear_id INT REFERENCES gear(id) ON DELETE SET NULL,
     logged_by_angler_id INT REFERENCES anglers(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE outing_flags ALTER COLUMN flagged_at DROP NOT NULL;
+ALTER TABLE outing_flags ALTER COLUMN flagged_at DROP DEFAULT;
 CREATE INDEX IF NOT EXISTS outing_flags_outing_id ON outing_flags (outing_id, flagged_at);
 
 -- The crew logbook: short lines about the day, from anyone
@@ -132,13 +149,15 @@ LANGUAGE sql STABLE AS $$
   LEFT JOIN outings o ON o.body_of_water_id = x.lake_id AND o.outing_date = x.day
 $$;
 
--- Is the outing being kept score of: started, a missed flag, or a milestone (see the top)
+-- Is the outing being kept score of (see the top): an admin turned scoring on, or, on a day that
+-- isn't legacy, it was started or has a missed flag or a milestone
 CREATE OR REPLACE FUNCTION outing_tracked(p_outing int) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT coalesce((
-    SELECT o.started_at IS NOT NULL OR o.started_by_angler_id IS NOT NULL OR o.shack_up_at IS NOT NULL
-        OR o.lines_in_at IS NOT NULL OR o.last_line_out_at IS NOT NULL
-        OR EXISTS (SELECT 1 FROM outing_flags f WHERE f.outing_id = o.id)
+    SELECT o.score_kept_at IS NOT NULL
+        OR (NOT o.is_legacy AND (o.started_at IS NOT NULL OR o.started_by_angler_id IS NOT NULL
+            OR o.shack_up_at IS NOT NULL OR o.lines_in_at IS NOT NULL OR o.last_line_out_at IS NOT NULL
+            OR EXISTS (SELECT 1 FROM outing_flags f WHERE f.outing_id = o.id)))
     FROM outings o WHERE o.id = p_outing), false)
 $$;
 
@@ -225,6 +244,10 @@ SELECT jsonb_build_object(
   'exists', EXISTS (SELECT 1 FROM o) OR EXISTS (SELECT 1 FROM ca),
   'id', (SELECT id FROM o),
   'tracked', outing_tracked((SELECT id FROM o)),
+  -- No row for a past day is legacy too (the backfill hasn't reached it, or a catch came in late)
+  'isLegacy', coalesce((SELECT is_legacy FROM o), p_day < outing_today()),
+  'scoreKeptAt', (SELECT score_kept_at FROM o),
+  'scoreKeptByName', (SELECT a.display_name FROM o JOIN anglers a ON a.id = o.score_kept_by),
   'iceInches', (SELECT ice_inches FROM o),
   'startedAt', (SELECT started_at FROM o),
   'firstAt', (SELECT first_at FROM times),
@@ -255,7 +278,7 @@ SELECT jsonb_build_object(
   'flags', coalesce((SELECT jsonb_agg(jsonb_build_object(
       'id', id, 'at', flagged_at, 'anglerId', angler_id, 'anglerName', angler_name,
       'gearId', gear_id, 'tipUp', tip_up, 'loggedById', logged_by_angler_id, 'loggedByName', logged_by_name)
-      ORDER BY flagged_at, id) FROM fl), '[]'::jsonb),
+      ORDER BY flagged_at NULLS LAST, id) FROM fl), '[]'::jsonb),
   'logbook', coalesce((SELECT jsonb_agg(jsonb_build_object(
       'id', e.id, 'anglerId', e.angler_id, 'anglerName', a.display_name, 'text', e.body,
       'at', e.created_at, 'edited', e.updated_at > e.created_at + interval '1 minute')
@@ -384,10 +407,13 @@ $$;
 -- ── outings/save ────────────────────────────────────────────────────────────────────────────
 -- Body: { action, lakeId, date (default today), byAnglerId, admin, ... } where action is
 --   start                                    "We're heading out": opens the outing, puts you on the crew
---   flag        { anglerId?, gearId?, time? }  a missed flag (now, or at time 'HH:MM' on a past day)
---   flag-edit   { flagId, anglerId, gearId }   whose flag / which tip-up      (whoever logged it, or an admin)
+--   flag        { anglerId?, gearId?, time?, count? }  a missed flag (now, or at 'HH:MM'); a past day:
+--                                              admin only, scoring on, time optional, count up to 50
+--   flag-edit   { flagId, anglerId?, gearId?, time? }  whose / which tip-up / when (its logger, or an admin)
 --   unflag      { flagId }                     undo                           (whoever logged it, or an admin)
---   milestone   { key, time?, clear? }         shackUp / linesIn / lastLineOut; clear: whoever set it, or an admin
+--   milestone   { key, time?, clear? }         shackUp / linesIn / lastLineOut; change or clear: whoever set it,
+--                                              or an admin; a past day: admin only, scoring on
+--   keep-score  { clear? }                     a past day: an admin turns its scoring on (or off, with no flags)
 --   ice         { iceInches }                  blank clears it
 --   crew-add    { anglerId }
 --   crew-remove { anglerId }                   a by-hand add: that angler, whoever added them, or an admin
@@ -414,6 +440,8 @@ DECLARE
   v_owner  int;
   v_key    text;
   v_num    numeric;
+  v_count  int;
+  v_past   boolean;
 BEGIN
   IF jsonb_typeof(p) IS DISTINCT FROM 'object' THEN
     PERFORM outing_fail('Nothing to save.');
@@ -426,7 +454,7 @@ BEGIN
                    ELSE outing_date_arg(p->>'date') END;
 
   IF v_action IS NULL OR v_action NOT IN ('start', 'flag', 'flag-edit', 'unflag', 'milestone', 'ice',
-      'crew-add', 'crew-remove', 'note-add', 'note-edit', 'note-delete') THEN
+      'crew-add', 'crew-remove', 'note-add', 'note-edit', 'note-delete', 'keep-score') THEN
     PERFORM outing_fail('Unknown change.');
   END IF;
   IF v_day IS NULL THEN PERFORM outing_fail('That date isn''t a date.'); END IF;
@@ -441,18 +469,23 @@ BEGIN
   IF v_by IS NULL AND NOT v_admin THEN
     PERFORM outing_fail('Pick who you are first.');
   END IF;
+  v_past := v_day < v_today;
+  IF v_action = 'start' AND v_past THEN PERFORM outing_fail('Heading out is for today.'); END IF;
+  IF v_action = 'keep-score' AND NOT v_admin THEN PERFORM outing_fail('Only an admin can turn on scoring for a day.'); END IF;
+  IF v_action = 'keep-score' AND NOT v_past THEN PERFORM outing_fail('Today keeps score by itself.'); END IF;
 
   -- Find or open the outing (a lake-day with only catches so far gets its row now)
   SELECT id INTO v_id FROM outings WHERE body_of_water_id = v_lake AND outing_date = v_day;
   IF v_id IS NULL THEN
-    IF v_action IN ('flag-edit', 'unflag', 'note-edit', 'note-delete', 'crew-remove') THEN
+    IF v_action IN ('flag-edit', 'unflag', 'note-edit', 'note-delete', 'crew-remove')
+       OR (v_action = 'keep-score' AND coalesce(p->>'clear', '') = 'true') THEN
       PERFORM outing_fail('That isn''t there any more. Refresh to see the latest.');
     END IF;
     IF v_action = 'start' AND EXISTS (SELECT 1 FROM bodies_of_water WHERE id = v_lake AND status = 'Inactive') THEN
       PERFORM outing_fail('That lake is marked inactive.');
     END IF;
-    INSERT INTO outings (body_of_water_id, outing_date, created_by_angler_id)
-    VALUES (v_lake, v_day, v_by)
+    INSERT INTO outings (body_of_water_id, outing_date, created_by_angler_id, is_legacy)
+    VALUES (v_lake, v_day, v_by, v_past)
     ON CONFLICT (body_of_water_id, outing_date) DO NOTHING
     RETURNING id INTO v_id;
     IF v_id IS NULL THEN   -- someone else opened it a moment ago
@@ -460,11 +493,17 @@ BEGIN
     END IF;
   END IF;
 
-  -- Optional "time" ('13:20') for a past day; today it's now
+  -- Optional "time" ('13:20'); today it's now when left out, a past day can leave it out
   v_at := outing_time_arg(v_day, p->>'time');
   IF v_at IS NULL THEN
     IF nullif(btrim(coalesce(p->>'time', '')), '') IS NOT NULL THEN PERFORM outing_fail('That time isn''t a time.'); END IF;
     v_at := CASE WHEN v_day = v_today THEN now() END;
+  END IF;
+
+  -- A past day's score: only an admin adds to it, and only once scoring is on for that day
+  IF v_past AND (v_action = 'flag' OR (v_action = 'milestone' AND coalesce(p->>'clear', '') <> 'true')) THEN
+    IF NOT v_admin THEN PERFORM outing_fail('Only an admin can add flags or times to a past day.'); END IF;
+    IF NOT outing_tracked(v_id) THEN PERFORM outing_fail('Turn on scoring for this day first.'); END IF;
   END IF;
 
   CASE v_action
@@ -477,8 +516,22 @@ BEGIN
       ON CONFLICT DO NOTHING;
     END IF;
 
+  WHEN 'keep-score' THEN
+    IF coalesce(p->>'clear', '') = 'true' THEN
+      IF EXISTS (SELECT 1 FROM outing_flags WHERE outing_id = v_id) THEN
+        PERFORM outing_fail('Undo this day''s missed flags first.');
+      END IF;
+      UPDATE outings SET score_kept_at = NULL, score_kept_by = NULL, updated_at = now() WHERE id = v_id;
+    ELSE
+      UPDATE outings SET score_kept_at = coalesce(score_kept_at, now()), score_kept_by = coalesce(score_kept_by, v_by),
+                         updated_at = now() WHERE id = v_id;
+    END IF;
+
   WHEN 'flag' THEN
-    IF v_at IS NULL THEN PERFORM outing_fail('What time was the flag?'); END IF;
+    -- Several at once (a past day, no time): "7 flags" from memory
+    v_count := coalesce(gear_int(p->>'count'), 1);
+    IF v_count < 1 OR v_count > 50 THEN PERFORM outing_fail('Between 1 and 50 flags at a time.'); END IF;
+    IF v_count > 1 AND v_at IS NOT NULL THEN PERFORM outing_fail('Several flags at once can''t share a time.'); END IF;
     v_angler := gear_int(p->>'anglerId');
     v_gear := gear_int(p->>'gearId');
     IF v_angler IS NOT NULL AND NOT EXISTS (SELECT 1 FROM anglers WHERE id = v_angler) THEN
@@ -488,8 +541,8 @@ BEGIN
       PERFORM outing_fail('That tip-up isn''t in Gillbert.');
     END IF;
     INSERT INTO outing_flags (outing_id, flagged_at, angler_id, gear_id, logged_by_angler_id)
-    VALUES (v_id, v_at, v_angler, v_gear, v_by)
-    RETURNING id INTO v_new_id;
+    SELECT v_id, v_at, v_angler, v_gear, v_by FROM generate_series(1, v_count);
+    SELECT max(id) INTO v_new_id FROM outing_flags WHERE outing_id = v_id;
 
   WHEN 'flag-edit', 'unflag' THEN
     SELECT logged_by_angler_id INTO v_owner FROM outing_flags
@@ -509,7 +562,16 @@ BEGIN
       IF v_gear IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gear WHERE id = v_gear) THEN
         PERFORM outing_fail('That tip-up isn''t in Gillbert.');
       END IF;
-      UPDATE outing_flags SET angler_id = v_angler, gear_id = v_gear WHERE id = gear_int(p->>'flagId');
+      IF p ? 'anglerId' OR p ? 'gearId' THEN
+        UPDATE outing_flags SET angler_id = v_angler, gear_id = v_gear WHERE id = gear_int(p->>'flagId');
+      END IF;
+      -- A new time: today's flag needs one; a past day's can be blank
+      IF p ? 'time' THEN
+        IF NOT v_past AND nullif(btrim(coalesce(p->>'time', '')), '') IS NULL THEN
+          PERFORM outing_fail('What time was the flag?');
+        END IF;
+        UPDATE outing_flags SET flagged_at = v_at WHERE id = gear_int(p->>'flagId');
+      END IF;
     END IF;
 
   WHEN 'milestone' THEN
@@ -520,6 +582,9 @@ BEGIN
     EXECUTE format('SELECT %I FROM outings WHERE id = $1',
                    CASE v_key WHEN 'shackUp' THEN 'shack_up_by' WHEN 'linesIn' THEN 'lines_in_by' ELSE 'last_line_out_by' END)
       INTO v_owner USING v_id;
+    EXECUTE format('SELECT %I IS NOT NULL FROM outings WHERE id = $1',
+                   CASE v_key WHEN 'shackUp' THEN 'shack_up_at' WHEN 'linesIn' THEN 'lines_in_at' ELSE 'last_line_out_at' END)
+      INTO v_text USING v_id;
     IF coalesce(p->>'clear', '') = 'true' THEN
       IF NOT v_admin AND v_owner IS DISTINCT FROM v_by THEN
         PERFORM outing_fail('Only whoever set that time (or an admin) can clear it.');
@@ -528,6 +593,8 @@ BEGIN
       v_by := NULL;
     ELSIF v_at IS NULL THEN
       PERFORM outing_fail('What time was it?');
+    ELSIF v_text = 'true' AND NOT v_admin AND v_owner IS DISTINCT FROM v_by THEN
+      PERFORM outing_fail('Only whoever set that time (or an admin) can change it.');
     END IF;
     -- Column names come from the fixed list above, never from the request
     EXECUTE format('UPDATE outings SET %I = $1, %I = $2, updated_at = now() WHERE id = $3',

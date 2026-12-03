@@ -98,6 +98,12 @@
   // ── Words and times ──────────────────────────────────────────────────────
   // "6:40 AM"
   const time = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // '13:20' for a time box
+  const hhmm = iso => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
   // '2026-12-13' → "Sat, Dec 13" (with the year when it isn't this year, or when asked)
   function day(date, { weekday = true, year = false } = {}) {
     const [y, m, d] = String(date).split('-').map(Number);
@@ -128,13 +134,17 @@
     + `&from=outing&lakeId=${encodeURIComponent(o.lakeId)}&date=${encodeURIComponent(o.date)}`;
   const outingUrl = (lakeId, date) => `./outing.html?lakeId=${encodeURIComponent(lakeId)}&date=${encodeURIComponent(date)}`;
 
-  // The day in order: catches, missed flags and milestones, oldest first
+  // The day in order: catches, missed flags and milestones, oldest first. A past day's flags
+  // logged without a time go last, on one line
   function timeline(o) {
     const items = [];
     (o.catches || []).forEach(c => items.push({ kind: 'catch', at: c.at, c }));
-    (o.flags || []).forEach(f => items.push({ kind: 'flag', at: f.at, f }));
+    (o.flags || []).forEach(f => f.at && items.push({ kind: 'flag', at: f.at, f }));
     (o.milestones || []).forEach(m => m.at && items.push({ kind: 'milestone', at: m.at, m }));
-    return items.sort((a, b) => new Date(a.at) - new Date(b.at));
+    items.sort((a, b) => new Date(a.at) - new Date(b.at));
+    const untimed = (o.flags || []).filter(f => !f.at);
+    if (untimed.length) items.push({ kind: 'untimed', flags: untimed });
+    return items;
   }
 
   // One timeline line as HTML (the outing page and the home card share it)
@@ -152,6 +162,14 @@
       return `<li data-flag-id="${f.id}"><span class="ot-tm">${esc(time(f.at))}</span><span class="ot-ic" aria-hidden="true">${FLAG_ICON}</span>`
         + `<span class="ot-what">Flag, no fish<small>${esc(extra)}</small></span>`
         + (mine ? `<button type="button" class="ot-mini" data-flag-edit="${f.id}">Edit</button>` : '') + '</li>';
+    }
+    if (item.kind === 'untimed') {
+      // One Edit opens the latest of them (set its time, whose, or undo it)
+      const last = item.flags[item.flags.length - 1];
+      const mine = undo && (isAdmin() || (me.id && last.loggedById === me.id));
+      return `<li data-flag-id="${last.id}"><span class="ot-tm">—</span><span class="ot-ic" aria-hidden="true">${FLAG_ICON}</span>`
+        + `<span class="ot-what">${esc(plural(item.flags.length, 'flag'))}, no fish<small>Time not logged</small></span>`
+        + (mine ? `<button type="button" class="ot-mini" data-flag-edit="${last.id}">Edit</button>` : '') + '</li>';
     }
     const m = item.m;
     const def = MILESTONES.find(x => x.key === m.key);
@@ -228,8 +246,11 @@
     const chip = (kind, id, label, on) =>
       `<button type="button" class="ot-chip${on ? ' on' : ''}" data-${kind}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
     const draw = () => `
-      <div class="ot-sheet-head"><b>${FLAG_ICON} Flag logged · ${esc(time(flag.at))}</b>
+      <div class="ot-sheet-head"><b>${FLAG_ICON} Flag logged · ${flag.at ? esc(time(flag.at)) : 'time not logged'}</b>
         <button type="button" class="ot-undo" data-undo>Undo</button></div>
+      <p class="ot-sheet-q"><label for="otFlagTime">When?</label>${o.today ? '' : ' <span>(optional on a past day)</span>'}</p>
+      <div class="ot-time-row"><input type="time" id="otFlagTime" class="ot-field" value="${hhmm(flag.at)}" />
+        <button type="button" class="ot-mini" data-time>Save time</button></div>
       <p class="ot-sheet-q">Whose flag was it? <span>(optional)</span></p>
       <div class="ot-chips">${crew.map(a => chip('angler', a.id, a.id === me.id ? `Me (${a.name})` : a.name, a.id === anglerId)).join('')}
         ${rest.length ? `<details class="ot-more"><summary>More…</summary>${rest.map(a => chip('angler', a.id, a.name, a.id === anglerId)).join('')}</details>` : ''}</div>
@@ -246,6 +267,7 @@
       try {
         const r = await save(o.lakeId, o.date, action, { flagId: flag.id, ...extra });
         onChange(r.outing);
+        flag = (r.outing.flags || []).find(f => f.id === flag.id) || flag;
         return true;
       } catch (err) {
         msg().textContent = err.message;
@@ -258,6 +280,14 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.done !== undefined) { close(sheet); return; }
+      if (b.dataset.time !== undefined) {
+        const v = sheet.querySelector('#otFlagTime').value;
+        if (await change('flag-edit', { time: v })) {
+          sheet.querySelector('.ot-sheet-head b').innerHTML = `${FLAG_ICON} Flag logged · ${flag.at ? esc(time(flag.at)) : 'time not logged'}`;
+          msg().textContent = 'Time saved.';
+        }
+        return;
+      }
       if (b.dataset.undo !== undefined) {
         b.disabled = true;
         if (await change('unflag')) close(sheet);
@@ -328,7 +358,7 @@
 
   window.GillbertOuting = {
     MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut,
-    time, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
+    time, hhmm, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
     timeline, timelineItem, scoreHtml, scoreLine, FLAG_ICON, flagSheet, sheetShell, close,
   };
 })();

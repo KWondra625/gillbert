@@ -45,6 +45,8 @@ function showState(id) {
 }
 
 const mine = id => O.isAdmin() || (O.me.id != null && id === O.me.id);
+// A past day's flags and times: an admin only, once scoring is on (the database checks it too)
+const canScore = o => o.today || (O.isAdmin() && o.tracked);
 
 // ── Drawing ─────────────────────────────────────────────────────────────────
 function render(o) {
@@ -55,9 +57,10 @@ function render(o) {
     o.iceInches != null ? `${Number(o.iceInches)}" of ice` : ''].filter(Boolean).join(' · ');
 
   el.scoreBox.innerHTML = O.scoreHtml(o.score, o.tracked, { today: o.today });
+  el.scoreBox.insertAdjacentHTML('beforeend', scoringNote(o));
   el.notStarted.textContent = o.today
     ? 'Nobody has logged anything here today yet. Heading out? Start the outing and the crew can follow along.'
-    : 'Nothing was logged on this lake that day. You can still add a missed flag, who was out, or a line for the logbook.';
+    : 'Nothing was logged on this lake that day. You can still add who was out, or a line for the logbook.';
   el.notStarted.classList.toggle('hidden', o.exists);
   renderActions(o);
   renderMilestones(o);
@@ -75,9 +78,13 @@ function renderActions(o) {
   if (o.today && !o.exists) {
     btns.push('<button type="button" class="ot-btn ot-btn-fish ot-btn-wide" data-start>❄️ We\'re heading out</button>');
   }
-  btns.push(o.today
-    ? `<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Flag, no fish</button>`
-    : `<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Add a missed flag</button>`);
+  if (o.today) {
+    btns.push(`<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Flag, no fish</button>`);
+  } else if (O.isAdmin() && !o.tracked) {
+    btns.push(`<button type="button" class="ot-btn ot-btn-flag" data-keep>${O.FLAG_ICON} Keep score for this day</button>`);
+  } else if (canScore(o)) {
+    btns.push(`<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Add missed flags</button>`);
+  }
   btns.push(o.today
     ? '<a class="ot-btn ot-btn-soft" href="./catch-chat.html">🎣 Log a catch</a>'
     : '<a class="ot-btn ot-btn-soft" href="./log-catch.html">🎣 Log a catch</a>');
@@ -93,11 +100,13 @@ function renderMilestones(o) {
       const canClear = mine(m.byId);
       const text = `${O.esc(O.time(m.at))} ✓`;
       return `<li>${label}${canClear
-        ? `<button type="button" class="ot-mile-set" data-mile-clear="${def.key}" title="Clear this time">${text}</button>`
+        ? `<button type="button" class="ot-mile-set" data-mile-edit="${def.key}" title="Change or clear this time">${text}</button>`
         : `<span class="ot-mile-set">${text}</span>`}</li>`;
     }
+    if (!canScore(o)) return '';
     return `<li>${label}<button type="button" class="ot-mini" data-mile="${def.key}">${o.today ? 'Now' : 'Set time'}</button></li>`;
   }).join('');
+  el.milestones.classList.toggle('hidden', !el.milestones.innerHTML);
 }
 
 function renderCrew(o) {
@@ -217,18 +226,82 @@ function confirmSheet(title, yes) {
   });
 }
 
+// Under the score on a past day: who turned scoring on (an admin can turn it off again while
+// the day has no flags), or, for an admin, that it's off
+function scoringNote(o) {
+  if (o.today || !o.scoreKeptAt) return '';
+  const off = O.isAdmin() && !o.flags.length
+    ? ' · <button type="button" class="tertiary-button ot-inline" data-keep-off>Turn scoring off</button>' : '';
+  return `<p class="ot-untracked">Scoring turned on ${O.esc(O.day(localDate(o.scoreKeptAt), { weekday: false }))}`
+    + `${o.scoreKeptByName ? ` by ${O.esc(o.scoreKeptByName)}` : ''}${off}</p>`;
+}
+
 async function logFlag() {
-  let extra = { anglerId: O.me.id };
-  if (!outing.today) {
-    if (!(await O.ensureMe())) return;
-    const t = await askTime('A missed flag', `${O.FLAG_ICON} `);
-    if (!t) return;
-    extra = { anglerId: O.me.id, time: t };
+  if (outing.today) {
+    const r = await run('flag', { anglerId: O.me.id });
+    if (!r) return;
+    const flag = r.outing.flags.find(f => f.id === r.id);
+    if (flag) O.flagSheet(r.outing, flag, render);
+    return;
   }
-  const r = await run('flag', extra);
-  if (!r) return;
+  // A past day (an admin): how many, and a time if it's one flag and you know it
+  const picked = await new Promise(resolve => {
+    const sheet = O.sheetShell('otFlagsSheet', `
+      <div class="ot-sheet-head"><b>${O.FLAG_ICON} Missed flags</b></div>
+      <label class="ot-sheet-q" for="otCount">How many?</label>
+      <input type="number" id="otCount" class="ot-field" inputmode="numeric" min="1" max="50" value="1" />
+      <label class="ot-sheet-q" for="otTime">What time? <span>(optional, one flag at a time)</span></label>
+      <input type="time" id="otTime" class="ot-field" />
+      <p class="ot-sheet-msg" role="status"></p>
+      <button type="button" class="primary-button ot-done" data-ok>Add</button>
+      <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.ok !== undefined) {
+        const count = Number(sheet.querySelector('#otCount').value);
+        const t = sheet.querySelector('#otTime').value;
+        const say = m => { sheet.querySelector('.ot-sheet-msg').textContent = m; };
+        if (!Number.isInteger(count) || count < 1 || count > 50) return say('Between 1 and 50 flags.');
+        if (count > 1 && t) return say('Several flags can\'t share a time. Leave the time blank, or add them one at a time.');
+        O.close(sheet); resolve({ count, time: t });
+      } else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) {
+        O.close(sheet); resolve(null);
+      }
+    };
+  });
+  if (!picked) return;
+  const r = await run('flag', picked.count > 1 ? { count: picked.count } : (picked.time ? { time: picked.time } : {}));
+  if (!r || picked.count > 1) return;
   const flag = r.outing.flags.find(f => f.id === r.id);
   if (flag) O.flagSheet(r.outing, flag, render);
+}
+
+// A set milestone: change its time, or clear it
+async function editMilestone(key) {
+  const def = O.MILESTONES.find(m => m.key === key);
+  const m = (outing.milestones || []).find(x => x.key === key);
+  const choice = await new Promise(resolve => {
+    const sheet = O.sheetShell('otMileSheet', `
+      <div class="ot-sheet-head"><b>${def.icon} ${O.esc(def.label)}</b></div>
+      <label class="ot-sheet-q" for="otTime">What time?</label>
+      <input type="time" id="otTime" class="ot-field" value="${O.hhmm(m && m.at)}" />
+      <button type="button" class="primary-button ot-done" data-ok>Save</button>
+      <button type="button" class="secondary-button ot-done" data-clear>Clear it</button>
+      <button type="button" class="tertiary-button ot-done" data-cancel>Cancel</button>`);
+    sheet.onclick = e => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.ok !== undefined) {
+        const v = sheet.querySelector('#otTime').value;
+        if (!v) return;
+        O.close(sheet); resolve({ time: v });
+      } else if (b && b.dataset.clear !== undefined) {
+        O.close(sheet); resolve({ clear: true });
+      } else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) {
+        O.close(sheet); resolve(null);
+      }
+    };
+  });
+  if (choice) await run('milestone', { key, ...choice });
 }
 
 async function setMilestone(key) {
@@ -305,9 +378,17 @@ document.addEventListener('click', async e => {
   if (d.start !== undefined) return run('start');
   if (d.flag !== undefined) return logFlag();
   if (d.mile) return setMilestone(d.mile);
-  if (d.mileClear) {
-    const def = O.MILESTONES.find(m => m.key === d.mileClear);
-    if (await confirmSheet(`Clear "${def.label}"?`, 'Clear it')) await run('milestone', { key: d.mileClear, clear: true });
+  if (d.mileEdit) return editMilestone(d.mileEdit);
+  if (d.keep !== undefined) {
+    if (await confirmSheet('Keep score for this day? Its flags and times can be added after (admins only).', 'Keep score')) {
+      await run('keep-score');
+    }
+    return;
+  }
+  if (d.keepOff !== undefined) {
+    if (await confirmSheet('Turn scoring off? The day goes back to fish only.', 'Turn it off')) {
+      await run('keep-score', { clear: true });
+    }
     return;
   }
   if (d.ice !== undefined) return editIce();

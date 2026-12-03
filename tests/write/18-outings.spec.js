@@ -84,7 +84,12 @@ test('shack up now, the ice, and a line for the logbook (edited, then deleted)',
   await asMe(page);
   await page.goto(`outing.html?lakeId=${lakeId}&date=${today()}`);
   await page.locator('#milestones [data-mile="shackUp"]').click();
-  await expect(page.locator('#milestones [data-mile-clear="shackUp"]')).toContainText('✓');
+  await expect(page.locator('#milestones [data-mile-edit="shackUp"]')).toContainText('✓');
+  // Change its time
+  await page.locator('#milestones [data-mile-edit="shackUp"]').click();
+  await page.locator('#otMileSheet #otTime').fill('05:30');
+  await page.locator('#otMileSheet [data-ok]').click();
+  await expect(page.locator('#milestones [data-mile-edit="shackUp"]')).toContainText('5:30');
   await page.locator('[data-ice]').click();
   await page.locator('#otIce').fill('14.5');
   await page.locator('#otIceSheet [data-ok]').click();

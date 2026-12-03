@@ -705,3 +705,20 @@ body.has-ticker .ot-pill {
 .ot-pill .ot-sc-fish {
   color: inherit;
 }
+
+/* The flag sheet's time box and its save button, side by side */
+.ot-time-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.ot-time-row .ot-field {
+  flex: 1;
+}
+
+/* A small text button inside a line of text */
+.ot-inline {
+  font-size: inherit;
+  padding: 0;
+}

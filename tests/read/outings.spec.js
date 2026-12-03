@@ -223,7 +223,7 @@ test.describe('The outing page', () => {
     await expect(page.locator('[data-flag-edit="502"]')).toHaveCount(1);
     await expect(page.locator('[data-note-edit]')).toHaveCount(1);
     await expect(page.locator('[data-note-edit="71"]')).toHaveCount(1);
-    await expect(page.locator('[data-mile-clear="shackUp"]')).toHaveCount(1);   // I set it
+    await expect(page.locator('[data-mile-edit="shackUp"]')).toHaveCount(1);    // I set it
     await expect(page.locator('[data-remove]')).toHaveCount(1);                 // Matt (added by me, nothing logged)
     await expect(page.locator('[data-remove="4"]')).toHaveCount(1);
   });
@@ -253,17 +253,81 @@ test.describe('The outing page', () => {
     await expect(page.locator('#writeText')).toHaveValue('');
   });
 
-  test('a past day: "Add a missed flag" asks the time and sends it', async ({ page }) => {
+  test('a past day with scoring on: no flag or time buttons for anyone but an admin', async ({ page }) => {
+    const past = outing({ date: '2026-12-06', today: false });
+    await mockOutings(page, { outing: past });
+    await page.goto('outing.html?lakeId=1&date=2026-12-06');
+    await expect(page.locator('#scoreBox .ot-score')).toContainText('2for 4 flags');
+    await expect(page.locator('[data-flag]')).toHaveCount(0);
+    await expect(page.locator('[data-keep]')).toHaveCount(0);
+    await expect(page.locator('#milestones [data-mile]')).toHaveCount(0);
+    await expect(page.locator('#milestones')).toContainText('Shack up');      // a set time still shows
+    await expect(page.locator('#writeForm')).toBeVisible();                    // the logbook stays open
+    await expect(page.locator('#addCrewBtn')).toBeVisible();
+  });
+
+  test('a past day, admin: "Add missed flags" takes a count, or one flag with a time', async ({ page }) => {
+    await unlockAdmin(page);
     const past = outing({ date: '2026-12-06', today: false });
     const state = await mockOutings(page, { outing: past, after: past });
     await page.goto('outing.html?lakeId=1&date=2026-12-06');
-    await expect(page.locator('[data-flag]')).toHaveText('Add a missed flag');
+    await expect(page.locator('[data-flag]')).toHaveText('Add missed flags');
     await expect(page.locator('#milestones [data-mile="linesIn"]')).toHaveText('Set time');
     await page.locator('[data-flag]').click();
+    await page.locator('#otCount').fill('3');
     await page.locator('#otTime').fill('13:20');
-    await page.locator('#otTimeSheet [data-ok]').click();
+    await page.locator('#otFlagsSheet [data-ok]').click();
+    await expect(page.locator('#otFlagsSheet')).toContainText('can\'t share a time');
+    await page.locator('#otTime').fill('');
+    await page.locator('#otFlagsSheet [data-ok]').click();
     await expect.poll(() => state.saves.length).toBe(1);
-    expect(state.saves[0]).toMatchObject({ action: 'flag', date: '2026-12-06', time: '13:20', anglerId: 1 });
+    expect(state.saves[0]).toMatchObject({ action: 'flag', date: '2026-12-06', count: 3, admin: true });
+    expect(state.saves[0].time).toBeUndefined();
+    await page.locator('[data-flag]').click();
+    await page.locator('#otTime').fill('13:20');
+    await page.locator('#otFlagsSheet [data-ok]').click();
+    await expect.poll(() => state.saves.length).toBe(2);
+    expect(state.saves[1]).toMatchObject({ action: 'flag', time: '13:20' });
+  });
+
+  test('flags without a time sit on one line at the end of the day', async ({ page }) => {
+    await unlockAdmin(page);
+    const base = outing({ date: '2026-12-06', today: false });
+    const untimed = [503, 504].map(id => ({ id, at: null, anglerId: null, anglerName: null, gearId: null, tipUp: null,
+      loggedById: 1, loggedByName: 'Kurt W' }));
+    await mockOutings(page, { outing: { ...base, flags: [...base.flags, ...untimed] } });
+    await page.goto('outing.html?lakeId=1&date=2026-12-06');
+    const last = page.locator('#timeline li').last();
+    await expect(last).toContainText('2 flags, no fish');
+    await expect(last).toContainText('Time not logged');
+    await last.locator('[data-flag-edit="504"]').click();
+    await expect(page.locator('#otFlagSheet')).toContainText('time not logged');
+    await expect(page.locator('#otFlagTime')).toHaveValue('');
+  });
+
+  test('a set time can be changed or cleared', async ({ page }) => {
+    const state = await mockOutings(page);
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await page.locator('[data-mile-edit="shackUp"]').click();
+    await page.locator('#otMileSheet #otTime').fill('06:15');
+    await page.locator('#otMileSheet [data-ok]').click();
+    await expect.poll(() => state.saves.length).toBe(1);
+    expect(state.saves[0]).toMatchObject({ action: 'milestone', key: 'shackUp', time: '06:15' });
+    await page.locator('[data-mile-edit="shackUp"]').click();
+    await page.locator('#otMileSheet [data-clear]').click();
+    await expect.poll(() => state.saves.length).toBe(2);
+    expect(state.saves[1]).toMatchObject({ action: 'milestone', key: 'shackUp', clear: true });
+  });
+
+  test('a flag\'s time can be changed from its sheet', async ({ page }) => {
+    const state = await mockOutings(page);
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await page.locator('[data-flag-edit="502"]').click();
+    await page.locator('#otFlagTime').fill('09:45');
+    await page.locator('#otFlagSheet [data-time]').click();
+    await expect.poll(() => state.saves.length).toBe(1);
+    expect(state.saves[0]).toMatchObject({ action: 'flag-edit', flagId: 502, time: '09:45' });
+    await expect(page.locator('#otFlagSheet')).toContainText('Time saved.');
   });
 
   test('a day nobody kept score of shows its fish only, never "N for N"', async ({ page }) => {
@@ -277,6 +341,25 @@ test.describe('The outing page', () => {
     await expect(page.locator('#scoreBox .ot-pct')).toHaveCount(0);
     await expect(page.locator('#crewList li').nth(0)).toContainText('2 fish');
     await expect(page.locator('#crewList')).not.toContainText(' for ');
+    await expect(page.locator('[data-flag]')).toHaveCount(0);
+    await expect(page.locator('[data-keep]')).toHaveCount(0);
+  });
+
+  test('an admin turns on scoring for an old day', async ({ page }) => {
+    await unlockAdmin(page);
+    const old = outing({ date: '2025-01-10', today: false, id: 9, tracked: false, isLegacy: true, milestones: null,
+      flags: [], logbook: [], unassignedMisses: 0, score: { fish: 2, misses: 0, flags: 2 } });
+    const after = { ...old, tracked: true, scoreKeptAt: '2026-12-03T16:00:00Z', scoreKeptByName: 'Kurt W' };
+    const state = await mockOutings(page, { outing: old, after });
+    await page.goto('outing.html?lakeId=1&date=2025-01-10');
+    await page.locator('[data-keep]').click();
+    await page.locator('#otConfirmSheet [data-ok]').click();
+    await expect.poll(() => state.saves.length).toBe(1);
+    expect(state.saves[0]).toMatchObject({ action: 'keep-score', admin: true });
+    await expect(page.locator('#scoreBox')).toContainText('2for 2 flags');
+    await expect(page.locator('#scoreBox')).toContainText('Scoring turned on Dec 3 by Kurt W');
+    await expect(page.locator('[data-flag]')).toHaveText('Add missed flags');
+    await expect(page.locator('[data-keep-off]')).toBeVisible();
   });
 
   test('a lake-day with nothing yet, today: "We\'re heading out" starts it', async ({ page }) => {
