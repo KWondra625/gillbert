@@ -42,7 +42,7 @@ function renderToday(data) {
     document.getElementById('headingOutBtn').addEventListener('click', headingOut);
   } else {
     el.todayCard.innerHTML = `<h2><span class="hard-only">❄️</span><span class="open-only">🚤</span> Heading out today?</h2>
-      <p class="ot-sub">Start the outing so the crew can log missed flags and follow along. A catch logged on the lake starts it too.</p>
+      <p class="ot-sub">Start the outing so the crew can follow along, log catches and flags, and keep the logbook going all day.</p>
       <div class="ot-btns"><button type="button" class="ot-btn ot-btn-fish ot-btn-wide" id="headingOutBtn">We're heading out</button></div>
       <p class="ot-msg" id="todayMsg" role="status"></p>`;
     document.getElementById('headingOutBtn').addEventListener('click', headingOut);
@@ -129,18 +129,21 @@ async function loadList() {
   render(data);
 }
 
-async function load() {
-  showState('loadingState');
+let outingToday = false;   // an outing on today: the page keeps itself current
+
+async function load({ quiet = false } = {}) {
+  if (!quiet) showState('loadingState');
   try {
     const [{ anglers }, today] = await Promise.all([O.lookups(), O.get().catch(() => null), O.me.load()]);
     anglersById = Object.fromEntries(anglers.map(a => [a.id, a]));
     drawMe();
     if (today && today.success) renderToday(today);
+    outingToday = Boolean(today && today.success && today.outing);
     await loadList();
     showState('listState');
   } catch (err) {
     console.error('Outings: load failed', err);
-    showState('errorState');
+    if (!quiet) showState('errorState');
   }
 }
 
@@ -157,8 +160,14 @@ el.seasonFilter.addEventListener('click', async e => {
   }
 });
 
-el.retryBtn.addEventListener('click', load);
+el.retryBtn.addEventListener('click', () => load());
 window.addEventListener('DOMContentLoaded', () => {
   renderSeasonFilter();
   load();
+  O.autoRefresh({
+    line: document.getElementById('refreshLine'),
+    refresh: () => load({ quiet: true }),
+    active: () => outingToday,
+    paused: () => Boolean(document.querySelector('.ot-sheet-wrap.open')),
+  });
 });

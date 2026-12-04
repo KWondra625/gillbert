@@ -143,6 +143,8 @@ test.describe('Today on the ice (home page)', () => {
     await expect(card.locator('.ot-tl li')).toHaveCount(3);
     await expect(card.locator('.ot-tl li').first()).toContainText('Flag, no fish');   // newest first
     await expect(card.locator('.ot-open')).toHaveAttribute('href', `./outing.html?lakeId=1&date=${localToday()}`);
+    await expect(card.locator('.ot-open')).toHaveText("See what's happening ›");
+    await expect(page.locator('#outingRefresh')).toContainText(/Updates in \d+s/);
   });
 
   test('Flag, no fish: counts it at once as mine, then the sheet changes whose and which tip-up, or undoes it', async ({ page }) => {
@@ -154,6 +156,7 @@ test.describe('Today on the ice (home page)', () => {
     await page.locator('#todayOuting [data-flag]').click();
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'flag', lakeId: 1, date: localToday(), byAnglerId: 1, anglerId: 1 });
+    await expect(page.locator('#gbToast')).toContainText('Flag logged · 10:14');
     const sheet = page.locator('#otFlagSheet');
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('.ot-sheet-head')).toContainText('Flag logged');
@@ -320,6 +323,7 @@ test.describe('The outing page', () => {
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'delete', lakeId: 1, byAnglerId: 1 });
     await expect(page).toHaveURL(/outings\.html$/);
+    await expect(page.locator('#gbToast')).toContainText('Outing deleted: Pine Lake');
   });
 
   test('not mine, or something on it: no delete unless admin', async ({ page }) => {
@@ -336,6 +340,22 @@ test.describe('The outing page', () => {
     await expect(page.locator('#deleteBtn')).toHaveText('🗑️ Delete this outing');
     await page.locator('#deleteBtn').click();
     await expect(page.locator('#otConfirmSheet')).toContainText('Its 2 catches stay');
+  });
+
+  test('today: a visible countdown to the next refresh, and Refresh now; a past day has none', async ({ page }) => {
+    let gets = 0;
+    await mockOutings(page);
+    await page.route(u => u.pathname.endsWith('/gillbert/outings/get'), route => { gets += 1; return route.fallback(); });
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    const line = page.locator('#refreshLine');
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(/Updates in \d+s/);
+    const before = gets;
+    await line.locator('button').click();
+    await expect.poll(() => gets).toBeGreaterThan(before);
+    await page.goto('outing.html?lakeId=1&date=2026-12-06');
+    await expect(page.locator('#outingTitle')).toContainText('Pine Lake');
+    await expect(page.locator('#refreshLine')).toBeHidden();
   });
 
   test('a set time can be changed or cleared', async ({ page }) => {
@@ -498,6 +518,7 @@ test.describe('The Outings page', () => {
     await expect(page.locator('#otLakeSheet .ot-chip').first()).toHaveText('Pine Lake');
     await page.locator('#otLakeSheet [data-lake="5"]').click();
     await expect(page.locator('#otLakeSheet')).toContainText('Start an outing on Grass Lake today?');
+    await expect(page.locator('#otLakeSheet')).toContainText('log catches and flags, and keep the logbook going all day');
     await page.locator('#otLakeSheet [data-back]').click();
     await expect(page.locator('#otLakeSheet .ot-chip')).toHaveCount(2);
     expect(state.saves).toHaveLength(0);
@@ -506,6 +527,7 @@ test.describe('The Outings page', () => {
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'start', lakeId: 5, byAnglerId: 1 });
     await expect(page).toHaveURL(/outing\.html\?lakeId=1&date=/);   // the mocked answer's lake
+    await expect(page.locator('#gbToast')).toContainText('Outing started on Pine Lake');
   });
 
   test('the shack menu links to Outings', async ({ page }) => {

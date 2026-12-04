@@ -4,7 +4,6 @@
 // the whole outing again, so the page just draws what comes back.
 const O = GillbertOuting;
 const STATE_IDS = ['loadingState', 'errorState', 'outingState'];
-const REFRESH_MS = 60 * 1000;   // today's outing picks up the rest of the crew's taps
 
 const el = {
   title: document.getElementById('outingTitle'),
@@ -95,7 +94,9 @@ async function deleteOuting() {
     : 'Its flags, crew adds, times and logbook lines go too.';
   if (!(await confirmSheet(`Delete this outing? ${what}`, 'Delete it'))) return;
   const r = await run('delete', {}, el.deleteMsg);
-  if (r) location.href = './outings.html';
+  if (!r) return;
+  GillbertToast.flash(`🗑️ Outing deleted: ${outing.lakeName}`);
+  location.href = './outings.html';
 }
 
 function renderActions(o) {
@@ -266,7 +267,9 @@ async function logFlag() {
     const r = await run('flag', { anglerId: O.me.id });
     if (!r) return;
     const flag = r.outing.flags.find(f => f.id === r.id);
-    if (flag) O.flagSheet(r.outing, flag, render);
+    if (!flag) return;
+    GillbertToast.show(`Flag logged · ${O.time(flag.at)}`, O.FLAG_ICON);
+    O.flagSheet(r.outing, flag, render);
     return;
   }
   // A past day (an admin): how many, and a time if it's one flag and you know it
@@ -296,7 +299,9 @@ async function logFlag() {
   });
   if (!picked) return;
   const r = await run('flag', picked.count > 1 ? { count: picked.count } : (picked.time ? { time: picked.time } : {}));
-  if (!r || picked.count > 1) return;
+  if (!r) return;
+  GillbertToast.show(picked.count > 1 ? `${picked.count} flags added` : 'Flag added', O.FLAG_ICON);
+  if (picked.count > 1) return;
   const flag = r.outing.flags.find(f => f.id === r.id);
   if (flag) O.flagSheet(r.outing, flag, render);
 }
@@ -400,7 +405,11 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || !outing || b.closest('.ot-sheet-wrap')) return;
   const d = b.dataset;
-  if (d.start !== undefined) return run('start');
+  if (d.start !== undefined) {
+    const r = await run('start');
+    if (r) GillbertToast.show(`❄️ Outing started on ${r.outing.lakeName}`);
+    return;
+  }
   if (d.flag !== undefined) return logFlag();
   if (d.mile) return setMilestone(d.mile);
   if (d.mileEdit) return editMilestone(d.mileEdit);
@@ -496,10 +505,11 @@ el.retryBtn.addEventListener('click', () => load());
 window.addEventListener('DOMContentLoaded', () => {
   load();
   // Today's outing keeps up with the rest of the crew, unless you're in the middle of something
-  setInterval(() => {
-    if (!outing || !outing.today || busy || document.hidden) return;
-    if (document.querySelector('.ot-sheet-wrap.open') || el.writeText.value
-        || el.logbook.querySelector('textarea')) return;
-    load({ quiet: true });
-  }, REFRESH_MS);
+  O.autoRefresh({
+    line: document.getElementById('refreshLine'),
+    refresh: () => load({ quiet: true }),
+    active: () => outing && outing.today,
+    paused: () => busy || Boolean(document.querySelector('.ot-sheet-wrap.open')) || Boolean(el.writeText.value)
+      || Boolean(el.logbook.querySelector('textarea')),
+  });
 });

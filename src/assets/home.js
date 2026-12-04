@@ -218,7 +218,7 @@ function renderTodayOuting(o) {
     <ul class="ot-miles">${miles}</ul>
     ${recent.length ? `<ul class="ot-tl">${recent.map(i => O.timelineItem(i, o)).join('')}</ul>` : ''}
     <p class="ot-msg" id="todayOutingMsg" role="status"></p>
-    <a class="ot-open" href="${O.outingUrl(o.lakeId, o.date)}">Open the outing: the crew, the day and the logbook ›</a>`;
+    <a class="ot-open" href="${O.outingUrl(o.lakeId, o.date)}">See what's happening ›</a>`;
   card.hidden = false;
 }
 
@@ -252,7 +252,9 @@ function setupTodayOuting() {
       const r = await todaySave('flag', { anglerId: GillbertOuting.me.id });
       b.disabled = false;
       const flag = r && r.outing.flags.find(f => f.id === r.id);
-      if (flag) GillbertOuting.flagSheet(r.outing, flag, renderTodayOuting);
+      if (!flag) return;
+      GillbertToast.show(`Flag logged · ${GillbertOuting.time(flag.at)}`, GillbertOuting.FLAG_ICON);
+      GillbertOuting.flagSheet(r.outing, flag, renderTodayOuting);
     }
   });
 }
@@ -304,15 +306,21 @@ function alertCard(text) {
   p.textContent = text;
 }
 
+let homeOuting = null;   // what the card or button shows, for the auto refresh
+
 async function loadTodayOuting() {
   const O = GillbertOuting;
   const [data] = await Promise.all([O.get(), O.me.load()]);
   if (!data || !data.success) return;
   const o = data.outing;
+  homeOuting = o;
   if (o && ctaStyle() === 'card') {
+    document.getElementById('outingPill').hidden = true;
+    document.body.classList.remove('has-outing-pill');
     renderTodayOuting(o);
     return;
   }
+  document.getElementById('todayOuting').hidden = true;   // gone since (deleted), or the button shows it
   renderOutingPill(o);
 }
 
@@ -338,5 +346,12 @@ window.addEventListener('DOMContentLoaded', () => {
   setupHeroReplay();
   setupTodayOuting();
   loadTodayOuting().catch(err => console.warn("Home: today's outing unavailable", err));
+  // While there's an outing today, keep it current (the countdown sits under the card)
+  GillbertOuting.autoRefresh({
+    line: document.getElementById('outingRefresh'),
+    refresh: loadTodayOuting,
+    active: () => Boolean(homeOuting),
+    paused: () => Boolean(document.querySelector('.ot-sheet-wrap.open')),
+  });
   loadHomeData().catch(err => console.warn('Home: catches unavailable', err));
 });

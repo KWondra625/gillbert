@@ -38,14 +38,9 @@ function revealAdminSection() {
   }
 }
 
-let _toastTimer = null;
-
+// The shared toast (toast.js), on pages that load it
 function showUnlockToast() {
-  const toast = document.getElementById('adminUnlockToast');
-  if (!toast) return;
-  toast.classList.remove('hidden');
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+  if (window.GillbertToast) GillbertToast.show('🔓 Reeled in Admin Mode!');
 }
 
 function hasShownToastToday() {

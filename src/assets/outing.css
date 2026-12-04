@@ -519,14 +519,10 @@ button.ot-mile-set {
   padding: 6px 2px;
 }
 
-.ot-more[open] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.ot-more[open] summary {
-  width: 100%;
+/* The chips under More… wrap and space like the ones above (a <details> can't be a flex
+   box on every phone, so they sit in their own .ot-chips) */
+.ot-more .ot-chips {
+  margin-top: 2px;
 }
 
 .ot-sheet-none {
@@ -655,10 +651,11 @@ body.has-ticker .ot-pill {
 /* Home page: the card's link to the full outing */
 .ot-open {
   color: var(--gb-accent-strong);
-  display: inline-block;
+  display: block;
   font-size: 14px;
   font-weight: 800;
   margin-top: 10px;
+  text-align: right;
   text-decoration: none;
 }
 
@@ -731,4 +728,28 @@ body.has-ticker .ot-pill {
 
 .ot-delete .tertiary-button {
   color: var(--gb-danger, #b3261e);
+}
+
+/* The auto refresh countdown: small, at the bottom ("🔄 Updates in 42s · Refresh now") */
+.ot-refresh {
+  color: var(--gb-muted);
+  font-size: 12.5px;
+  margin: 8px 0;
+  text-align: center;
+}
+
+.ot-refresh.on-sky {
+  color: var(--gb-on-sky, #fff);
+  text-shadow: var(--gb-on-sky-shadow, none);
+}
+
+.ot-refresh-now {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
 }

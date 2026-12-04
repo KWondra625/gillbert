@@ -41,7 +41,7 @@
 
     <div id="errorState" class="hidden">
       <div class="ot-card">
-        <p id="errorMsg">Unable to load the logbook. Please check your connection and try again.</p>
+        <p id="errorMsg">Unable to load the outings. Please check your connection and try again.</p>
         <button id="retryBtn" class="primary-button">🔄 Try Again</button>
       </div>
     </div>
@@ -70,9 +70,11 @@
           <p class="lb-empty hidden" id="outingsEmpty"></p>
         </section>
       </div>
+      <p class="ot-refresh on-sky" id="refreshLine" hidden></p>
     </div>
   </div>
 
+  <script src="./assets/toast.js"></script>
   <script src="./assets/config.js"></script>
   <script src="./assets/admin.js"></script>
   <script src="./assets/avatar.js"></script>

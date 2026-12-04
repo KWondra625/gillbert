@@ -31,6 +31,7 @@
       <!-- Today on the ice: shows only on a day with an outing (a catch, a missed flag, or
            "We're heading out"), filled in by home.js -->
       <section class="card ot-home" id="todayOuting" aria-labelledby="todayOutingTitle" hidden></section>
+      <p class="ot-refresh on-sky" id="outingRefresh" hidden></p>
 
       <section class="card hero" aria-labelledby="heroTitle">
         <div class="hero-top">
@@ -89,10 +90,6 @@
        outing (home.js) -->
   <button type="button" class="ot-pill" id="outingPill" hidden></button>
 
-  <div id="adminUnlockToast" class="toast hidden">
-    🔓 Reeled in Admin Mode!
-  </div>
-
   <!-- Admin Unlock Modal -->
   <div id="adminPinModal" class="ri-modal" role="dialog" aria-modal="true" aria-label="Admin Access">
     <div class="ri-modal-sheet">
@@ -110,6 +107,7 @@
     </div>
   </div>
 
+  <script src="./assets/toast.js"></script>
   <script src="./assets/config.js"></script>
   <script src="./assets/admin.js"></script>
   <script src="./assets/avatar.js"></script>

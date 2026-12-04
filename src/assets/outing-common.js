@@ -11,8 +11,8 @@
 
   const MILESTONES = [
     { key: 'shackUp', icon: '🛖', label: 'Shack up' },
-    { key: 'linesIn', icon: '🪝', label: 'Lines in' },
-    { key: 'lastLineOut', icon: '🧺', label: 'Last line out' },
+    { key: 'linesIn', icon: '🎣', label: 'Lines in' },
+    { key: 'lastLineOut', icon: '🏁', label: 'Last line out' },
   ];
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -253,10 +253,10 @@
         <button type="button" class="ot-mini" data-time>Save time</button></div>
       <p class="ot-sheet-q">Whose flag was it? <span>(optional)</span></p>
       <div class="ot-chips">${crew.map(a => chip('angler', a.id, a.id === me.id ? `Me (${a.name})` : a.name, a.id === anglerId)).join('')}
-        ${rest.length ? `<details class="ot-more"><summary>More…</summary>${rest.map(a => chip('angler', a.id, a.name, a.id === anglerId)).join('')}</details>` : ''}</div>
+        ${rest.length ? `<details class="ot-more"><summary>More…</summary><div class="ot-chips">${rest.map(a => chip('angler', a.id, a.name, a.id === anglerId)).join('')}</div></details>` : ''}</div>
       <p class="ot-sheet-q">Which tip-up? <span>(optional)</span></p>
       <div class="ot-chips">${crewTips.map(t => chip('gear', t.id, t.name, t.id === gearId)).join('')}
-        ${otherTips.length ? `<details class="ot-more"${crewTips.length ? '' : ' open'}><summary>${crewTips.length ? 'More…' : 'Tip-ups'}</summary>${otherTips.map(t => chip('gear', t.id, t.name, t.id === gearId)).join('')}</details>` : ''}
+        ${otherTips.length ? `<details class="ot-more"${crewTips.length ? '' : ' open'}><summary>${crewTips.length ? 'More…' : 'Tip-ups'}</summary><div class="ot-chips">${otherTips.map(t => chip('gear', t.id, t.name, t.id === gearId)).join('')}</div></details>` : ''}
         ${tips.length ? '' : '<span class="ot-sheet-none">No tip-ups in Gear yet.</span>'}</div>
       <p class="ot-sheet-msg" role="status"></p>
       <button type="button" class="primary-button ot-done" data-done>Done</button>`;
@@ -353,7 +353,7 @@
         if (b && b.dataset.lake) {
           const lake = sorted.find(l => l.id === Number(b.dataset.lake));
           box.innerHTML = `<div class="ot-sheet-head"><b>Start an outing on ${esc(lake.name)} today?</b></div>
-            <p class="ot-sheet-q">The crew can follow along and log missed flags on it.</p>
+            <p class="ot-sheet-q">The crew can follow along, log catches and flags, and keep the logbook going all day.</p>
             <button type="button" class="primary-button ot-done" data-start="${lake.id}">Start the outing</button>
             <button type="button" class="secondary-button ot-done" data-back>Back to the lakes</button>`;
         } else if (b && b.dataset.start) {
@@ -367,8 +367,52 @@
     });
     if (!lakeId) return false;
     const res = await save(lakeId, undefined, 'start');
+    if (window.GillbertToast) GillbertToast.flash(`❄️ Outing started on ${res.outing.lakeName}`);
     location.href = outingUrl(res.outing.lakeId, res.outing.date);
     return true;
+  }
+
+  // Keeps a page up to date with the rest of the crew: refresh() every `everyS` seconds while
+  // active() (an outing today), held while paused() (a sheet open, typing), and right away when
+  // the phone comes back after that long. The countdown and a Refresh now button show in `line`
+  // (Kurt: any timer on a page is visible on it).
+  function autoRefresh({ line, refresh, active, paused = () => false, everyS = 60 }) {
+    let left = everyS;
+    let last = Date.now();
+    let running = false;
+    line.innerHTML = '<span aria-hidden="true">🔄</span> <span class="ot-refresh-msg"></span> · '
+      + '<button type="button" class="ot-refresh-now">Refresh now</button>';
+    const msg = line.querySelector('.ot-refresh-msg');
+    function draw() {
+      const on = Boolean(active());
+      line.hidden = !on;
+      if (!on) return;
+      msg.textContent = running ? 'Updating…' : paused() ? 'Updates wait while you\'re busy' : `Updates in ${left}s`;
+    }
+    async function go() {
+      if (running) return;
+      running = true;
+      draw();
+      try { await refresh(); } catch (err) { console.warn('Outings: refresh failed', err); }
+      running = false;
+      left = everyS;
+      last = Date.now();
+      draw();
+    }
+    line.querySelector('button').addEventListener('click', go);
+    setInterval(() => {
+      if (document.hidden || running) return;
+      if (active() && !paused()) {
+        left -= 1;
+        if (left <= 0) { go(); return; }
+      }
+      draw();
+    }, 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && active() && Date.now() - last >= everyS * 1000) go();
+    });
+    draw();
+    return { draw };
   }
 
   // Makes sure a save has a name on it: the login's, the phone's, or one picked now
@@ -378,7 +422,7 @@
   }
 
   window.GillbertOuting = {
-    MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut,
+    MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut, autoRefresh,
     time, hhmm, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
     timeline, timelineItem, scoreHtml, scoreLine, FLAG_ICON, flagSheet, sheetShell, close,
   };
