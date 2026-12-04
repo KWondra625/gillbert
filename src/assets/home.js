@@ -257,7 +257,7 @@ function setupTodayOuting() {
   });
 }
 
-// The floating button, lower right. No outing today: "Heading out on the ice?" starts one.
+// The floating button, lower right. No outing today: "Heading out?" starts one.
 // An outing today: the card above shows it, front and center (the button hides). Experiment
 // (Kurt 2026-12-01, to try both): ?cta=pill keeps the button instead of the card, showing
 // today's score; ?cta=card goes back. The choice is remembered on this phone.
@@ -277,7 +277,7 @@ function renderOutingPill(o) {
   const pill = document.getElementById('outingPill');
   const hard = GillbertWater.current() === 'hard';
   if (!o) {
-    pill.innerHTML = `${hard ? '❄️ Heading out on the ice?' : '🚤 Heading out on the water?'}`;
+    pill.innerHTML = `${hard ? '❄️' : '🚤'} Heading out? ${O.FLAG_ICON}`;
     pill.onclick = async () => {
       pill.disabled = true;
       try { await O.headingOut(); } catch (err) { alertCard(err.message); }

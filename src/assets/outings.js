@@ -1,4 +1,4 @@
-// The Logbook: every outing (one lake on one day) with the crew's score, newest first, for All
+// Outings: every outing (one lake on one day) with the crew's score, newest first, for All
 // Time / This Season / Last Season (the same seasons as Fish of Fame, season.js). On top: today's
 // outing, or "We're heading out" to start one.
 const O = GillbertOuting;
@@ -139,7 +139,7 @@ async function load() {
     await loadList();
     showState('listState');
   } catch (err) {
-    console.error('Logbook: load failed', err);
+    console.error('Outings: load failed', err);
     showState('errorState');
   }
 }
@@ -152,7 +152,7 @@ el.seasonFilter.addEventListener('click', async e => {
   try {
     await loadList();
   } catch (err) {
-    console.error('Logbook: load failed', err);
+    console.error('Outings: load failed', err);
     showState('errorState');
   }
 });

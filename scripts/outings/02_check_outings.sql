@@ -214,6 +214,24 @@ BEGIN
   r := outing_save(jsonb_build_object('action', 'note-delete', 'lakeId', v_lake, 'byAnglerId', a, 'noteId', v_note));
   ASSERT r->>'success' = 'true' AND jsonb_array_length(r->'outing'->'logbook') = 0, 'A deletes own line';
 
+  -- Delete: whoever started it, only while nothing else is on it; an admin any time; catches stay
+  INSERT INTO bodies_of_water (name, status) VALUES ('Outings check lake 2', 'Active') RETURNING id INTO v_note;
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_note, 'byAnglerId', b));
+  r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_note, 'byAnglerId', a));
+  ASSERT r->>'success' = 'false', 'delete: not someone else''s';
+  r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_note, 'byAnglerId', b));
+  ASSERT r->>'success' = 'true' AND NOT EXISTS (SELECT 1 FROM outings WHERE body_of_water_id = v_note)
+     AND (r->'outing'->>'exists')::boolean = false, 'delete: the starter, nothing else on it';
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_note, 'byAnglerId', b));
+  r := outing_save(jsonb_build_object('action', 'note-add', 'lakeId', v_note, 'byAnglerId', b, 'text', 'Wrong lake.'));
+  r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_note, 'byAnglerId', b));
+  ASSERT r->>'success' = 'false' AND r->>'message' LIKE 'Things have been logged%', 'delete: not once something''s on it';
+  r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_lake, 'admin', true));
+  ASSERT r->>'success' = 'true' AND NOT EXISTS (SELECT 1 FROM outings WHERE body_of_water_id = v_lake AND outing_date = outing_today())
+     AND (r->'outing'->>'exists')::boolean AND (r->'outing'->'score'->>'fish')::int > 0, 'delete: admin; catches stay';
+  r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_lake, 'admin', true));
+  ASSERT r->>'success' = 'false', 'delete twice: already gone';
+
   RAISE NOTICE 'outings: all checks passed';
 END $$;
 

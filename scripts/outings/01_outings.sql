@@ -243,6 +243,7 @@ SELECT jsonb_build_object(
   'today', p_day = outing_today(),
   'exists', EXISTS (SELECT 1 FROM o) OR EXISTS (SELECT 1 FROM ca),
   'id', (SELECT id FROM o),
+  'createdById', (SELECT created_by_angler_id FROM o),
   'tracked', outing_tracked((SELECT id FROM o)),
   -- No row for a past day is legacy too (the backfill hasn't reached it, or a catch came in late)
   'isLegacy', coalesce((SELECT is_legacy FROM o), p_day < outing_today()),
@@ -413,6 +414,8 @@ $$;
 --   unflag      { flagId }                     undo                           (whoever logged it, or an admin)
 --   milestone   { key, time?, clear? }         shackUp / linesIn / lastLineOut; change or clear: whoever set it,
 --                                              or an admin; a past day: admin only, scoring on
+--   delete      { }                          the outing (never its catches): an admin, or whoever started
+--                                              it while nothing else is on it
 --   keep-score  { clear? }                     a past day: an admin turns its scoring on (or off, with no flags)
 --   ice         { iceInches }                  blank clears it
 --   crew-add    { anglerId }
@@ -454,7 +457,7 @@ BEGIN
                    ELSE outing_date_arg(p->>'date') END;
 
   IF v_action IS NULL OR v_action NOT IN ('start', 'flag', 'flag-edit', 'unflag', 'milestone', 'ice',
-      'crew-add', 'crew-remove', 'note-add', 'note-edit', 'note-delete', 'keep-score') THEN
+      'crew-add', 'crew-remove', 'note-add', 'note-edit', 'note-delete', 'keep-score', 'delete') THEN
     PERFORM outing_fail('Unknown change.');
   END IF;
   IF v_day IS NULL THEN PERFORM outing_fail('That date isn''t a date.'); END IF;
@@ -477,7 +480,7 @@ BEGIN
   -- Find or open the outing (a lake-day with only catches so far gets its row now)
   SELECT id INTO v_id FROM outings WHERE body_of_water_id = v_lake AND outing_date = v_day;
   IF v_id IS NULL THEN
-    IF v_action IN ('flag-edit', 'unflag', 'note-edit', 'note-delete', 'crew-remove')
+    IF v_action IN ('flag-edit', 'unflag', 'note-edit', 'note-delete', 'crew-remove', 'delete')
        OR (v_action = 'keep-score' AND coalesce(p->>'clear', '') = 'true') THEN
       PERFORM outing_fail('That isn''t there any more. Refresh to see the latest.');
     END IF;
@@ -515,6 +518,26 @@ BEGIN
       INSERT INTO outing_anglers (outing_id, angler_id, added_by_angler_id) VALUES (v_id, v_by, v_by)
       ON CONFLICT DO NOTHING;
     END IF;
+
+  WHEN 'delete' THEN
+    -- The outing goes with its flags, crew adds, times and logbook; the day's catches never do
+    -- (a lake-day with catches stays, fish only). Whoever started it can delete it only while
+    -- nothing else is on it: tapped the wrong lake by mistake
+    IF NOT v_admin THEN
+      IF v_by IS NULL OR v_by IS DISTINCT FROM (SELECT created_by_angler_id FROM outings WHERE id = v_id) THEN
+        PERFORM outing_fail('Only whoever started this outing (or an admin) can delete it.');
+      END IF;
+      IF EXISTS (SELECT 1 FROM outing_flags WHERE outing_id = v_id)
+         OR EXISTS (SELECT 1 FROM outing_logbook_entries WHERE outing_id = v_id)
+         OR EXISTS (SELECT 1 FROM outing_anglers WHERE outing_id = v_id AND angler_id <> v_by)
+         OR EXISTS (SELECT 1 FROM outings WHERE id = v_id AND (shack_up_at IS NOT NULL OR lines_in_at IS NOT NULL
+                      OR last_line_out_at IS NOT NULL OR ice_inches IS NOT NULL OR score_kept_at IS NOT NULL))
+         OR EXISTS (SELECT 1 FROM catches c WHERE c.body_of_water_id = v_lake AND c.status = 'Active'
+                      AND c.caught_when IS NOT NULL AND outing_day(c.caught_when) = v_day) THEN
+        PERFORM outing_fail('Things have been logged on this outing, so only an admin can delete it now.');
+      END IF;
+    END IF;
+    DELETE FROM outings WHERE id = v_id;
 
   WHEN 'keep-score' THEN
     IF coalesce(p->>'clear', '') = 'true' THEN

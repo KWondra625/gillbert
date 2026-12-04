@@ -1,5 +1,5 @@
 // Layer 1, read-only: outings (the home page's "Today on the ice" card, the outing page and the
-// Logbook). Every outing call is answered here in the browser, so nothing is written; the saves
+// Outings page). Every outing call is answered here in the browser, so nothing is written; the saves
 // are checked by what the page sends. The database rules behind them (who may undo what, the
 // score) are tested on Staging by scripts/outings/02_check_outings.sql and write/18-outings.
 const { test, expect, unlockAdmin } = require('../support/fixtures');
@@ -123,6 +123,9 @@ test.describe('Today on the ice (home page)', () => {
     await expect(page.locator('.hero')).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.locator('#todayOuting')).toBeHidden();
+    // The floating button: short, with the orange tip-up flag at the end
+    await expect(page.locator('#outingPill')).toContainText('Heading out?');
+    await expect(page.locator('#outingPill img.ot-flag-ico')).toBeVisible();
   });
 
   test('an outing today: lake, score, crew, milestones and the latest three things', async ({ page }) => {
@@ -305,6 +308,36 @@ test.describe('The outing page', () => {
     await expect(page.locator('#otFlagTime')).toHaveValue('');
   });
 
+  test('whoever started it can delete it while nothing else is on it; an admin any time', async ({ page }) => {
+    const mine = outing({ createdById: 1, flags: [], logbook: [], catches: [], milestones: null, iceInches: null,
+      score: { fish: 0, misses: 0, flags: 0 }, unassignedMisses: 0,
+      crew: [{ anglerId: 1, name: 'Kurt W', fish: 0, misses: 0, flags: 0, added: true, addedById: 1 }] });
+    const state = await mockOutings(page, { outing: mine });
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await expect(page.locator('#deleteBtn')).toHaveText('Started this by mistake? Delete it');
+    await page.locator('#deleteBtn').click();
+    await page.locator('#otConfirmSheet [data-ok]').click();
+    await expect.poll(() => state.saves.length).toBe(1);
+    expect(state.saves[0]).toMatchObject({ action: 'delete', lakeId: 1, byAnglerId: 1 });
+    await expect(page).toHaveURL(/outings\.html$/);
+  });
+
+  test('not mine, or something on it: no delete unless admin', async ({ page }) => {
+    await mockOutings(page, { outing: outing({ createdById: 1 }) });   // flags, catches and lines on it
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await expect(page.locator('#outingTitle')).toContainText('Pine Lake');
+    await expect(page.locator('#deleteBox')).toBeHidden();
+  });
+
+  test('an admin delete says the catches stay', async ({ page }) => {
+    await unlockAdmin(page);
+    await mockOutings(page, { outing: outing({ createdById: 2 }) });
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await expect(page.locator('#deleteBtn')).toHaveText('🗑️ Delete this outing');
+    await page.locator('#deleteBtn').click();
+    await expect(page.locator('#otConfirmSheet')).toContainText('Its 2 catches stay');
+  });
+
   test('a set time can be changed or cleared', async ({ page }) => {
     const state = await mockOutings(page);
     await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
@@ -410,12 +443,12 @@ test.describe('Not signed in', () => {
   });
 });
 
-test.describe('The Logbook', () => {
+test.describe('The Outings page', () => {
   test.use({ identityEmail: ME });
 
   test('All Time: totals, each angler, every outing with its score and highlight', async ({ page }) => {
     const state = await mockOutings(page);
-    await page.goto('logbook.html');
+    await page.goto('outings.html');
     await expect(page.locator('#totalsLine')).toHaveText('3 outings · 2 lakes');
     // The score counts tracked outings only; the old day's fish are told apart
     await expect(page.locator('#totalScore .ot-score')).toContainText('3for 11 flags');
@@ -441,7 +474,7 @@ test.describe('The Logbook', () => {
   test('This Season / Last Season ask for that season\'s dates, and an empty season says so', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-20T12:00:00'));
     const state = await mockOutings(page);
-    await page.goto('logbook.html');
+    await page.goto('outings.html');
     await expect(page.locator('#outingList .ot-out')).toHaveCount(3);
     state.list = { success: true, totals: { outings: 0, lakes: 0, fish: 0, misses: 0, flags: 0, trackedOutings: 0, trackedFish: 0, trackedFlags: 0 }, anglers: [], outings: [] };
     await page.locator('[data-season="last"]').click();
@@ -454,22 +487,30 @@ test.describe('The Logbook', () => {
 
   test('today\'s outing on top links to it; no outing today offers "We\'re heading out"', async ({ page }) => {
     const state = await mockOutings(page);
-    await page.goto('logbook.html');
+    await page.goto('outings.html');
     await expect(page.locator('#todayCard')).toContainText('Pine Lake');
     await expect(page.locator('#todayCard a').first()).toHaveAttribute('href', `./outing.html?lakeId=1&date=${localToday()}`);
     state.outing = null;
     await page.reload();
     state.outing = outing();   // what the outing page finds after the start
     await page.locator('#headingOutBtn').click();
+    // Most recently fished first (Pine Lake, Dec 13), and nothing is made until Start
+    await expect(page.locator('#otLakeSheet .ot-chip').first()).toHaveText('Pine Lake');
     await page.locator('#otLakeSheet [data-lake="5"]').click();
+    await expect(page.locator('#otLakeSheet')).toContainText('Start an outing on Grass Lake today?');
+    await page.locator('#otLakeSheet [data-back]').click();
+    await expect(page.locator('#otLakeSheet .ot-chip')).toHaveCount(2);
+    expect(state.saves).toHaveLength(0);
+    await page.locator('#otLakeSheet [data-lake="5"]').click();
+    await page.locator('#otLakeSheet [data-start]').click();
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'start', lakeId: 5, byAnglerId: 1 });
     await expect(page).toHaveURL(/outing\.html\?lakeId=1&date=/);   // the mocked answer's lake
   });
 
-  test('the shack menu links to the Logbook', async ({ page }) => {
+  test('the shack menu links to Outings', async ({ page }) => {
     await mockOutings(page);
-    await page.goto('logbook.html');
-    await expect(page.locator('#shack a[href="./logbook.html"]')).toHaveCount(1);
+    await page.goto('outings.html');
+    await expect(page.locator('#shack a[href="./outings.html"]')).toHaveCount(1);
   });
 });

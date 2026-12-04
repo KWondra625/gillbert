@@ -1,4 +1,4 @@
-// Outings, shared by the home page's "Today on the ice" card, the outing page and the Logbook:
+// Outings, shared by the home page's "Today on the ice" card, the outing page and the Outings page:
 // loading and saving through the outing endpoints, who's holding the phone, the words and times,
 // and the "flag logged" sheet. The rules (who may undo what, the score) live in the database
 // (scripts/outings/01_outings.sql); this only shows them.
@@ -332,21 +332,42 @@
   // message the page can show; resolves false when closed without picking.
   async function headingOut() {
     if (!(await ensureMe())) return false;
-    const { lakes } = await lookups();
+    const [{ lakes }, recent] = await Promise.all([lookups(), list().catch(() => null)]);
+    // The lakes fished most recently first (the list is newest first), then the rest as they come
+    const rank = new Map();
+    ((recent && recent.outings) || []).forEach(x => { if (!rank.has(x.lakeId)) rank.set(x.lakeId, rank.size); });
+    const r = id => (rank.has(id) ? rank.get(id) : Infinity);
+    const sorted = [...lakes].sort((a, b) => r(a.id) - r(b.id));
+    // Pick a lake, then confirm it: nothing is made until Start
     const lakeId = await new Promise(resolve => {
-      const sheet = sheetShell('otLakeSheet', `
-        <div class="ot-sheet-head"><b>Which lake?</b></div>
-        <div class="ot-chips">${lakes.map(l => `<button type="button" class="ot-chip" data-lake="${l.id}">${esc(l.name)}</button>`).join('')}</div>
-        <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`);
+      const sheet = sheetShell('otLakeSheet', '');
+      const box = sheet.querySelector('.ot-sheet');
+      const pick = () => {
+        box.innerHTML = `<div class="ot-sheet-head"><b>Which lake?</b></div>
+          <div class="ot-chips">${sorted.map(l => `<button type="button" class="ot-chip" data-lake="${l.id}">${esc(l.name)}</button>`).join('')}</div>
+          <button type="button" class="secondary-button ot-done" data-cancel>Cancel</button>`;
+      };
+      pick();
       sheet.onclick = e => {
         const b = e.target.closest('button');
-        if (b && b.dataset.lake) { close(sheet); resolve(Number(b.dataset.lake)); }
-        else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) { close(sheet); resolve(null); }
+        if (b && b.dataset.lake) {
+          const lake = sorted.find(l => l.id === Number(b.dataset.lake));
+          box.innerHTML = `<div class="ot-sheet-head"><b>Start an outing on ${esc(lake.name)} today?</b></div>
+            <p class="ot-sheet-q">The crew can follow along and log missed flags on it.</p>
+            <button type="button" class="primary-button ot-done" data-start="${lake.id}">Start the outing</button>
+            <button type="button" class="secondary-button ot-done" data-back>Back to the lakes</button>`;
+        } else if (b && b.dataset.start) {
+          close(sheet); resolve(Number(b.dataset.start));
+        } else if (b && b.dataset.back !== undefined) {
+          pick();
+        } else if (e.target === sheet || (b && b.dataset.cancel !== undefined)) {
+          close(sheet); resolve(null);
+        }
       };
     });
     if (!lakeId) return false;
-    const r = await save(lakeId, undefined, 'start');
-    location.href = outingUrl(r.outing.lakeId, r.outing.date);
+    const res = await save(lakeId, undefined, 'start');
+    location.href = outingUrl(res.outing.lakeId, res.outing.date);
     return true;
   }
 

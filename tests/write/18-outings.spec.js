@@ -1,5 +1,5 @@
 // Layer 2, create and clean up (Staging only): one outing, end to end, on a test lake.
-// "We're heading out" from the Logbook, a missed flag (whose + undo), a milestone, the ice, who
+// "We're heading out" from Outings, a missed flag (whose + undo), a milestone, the ice, who
 // was out, a logbook line (add, edit, delete), a catch on the lake joining the outing, the home
 // card, and the season list. No AI: the catch is saved the way the Log a Catch form saves one.
 // Everything sits on a lake named "E2E Test …"; `npm run cleanup` removes the lake, its outing
@@ -43,11 +43,12 @@ test('a test lake to fish on', async ({ page }) => {
   lakeId = new URL(page.url()).searchParams.get('id');
 });
 
-test('Logbook: "We\'re heading out" on the test lake opens its outing, with me on the crew', async ({ page }) => {
+test('Outings: "We\'re heading out" on the test lake opens its outing, with me on the crew', async ({ page }) => {
   await asMe(page);
-  await page.goto('logbook.html');
+  await page.goto('outings.html');
   await page.locator('#headingOutBtn').click();
   await page.locator('#otLakeSheet .ot-chip', { hasText: LAKE }).click();
+  await page.locator('#otLakeSheet [data-start]').click();
   await expect(page).toHaveURL(new RegExp(`outing\\.html\\?lakeId=${lakeId}&date=${today()}`));
   await expect(page.locator('#outingTitle')).toContainText(LAKE);
   await expect(page.locator('#crewList')).toContainText(me.name);
@@ -137,13 +138,13 @@ test('someone added by hand, then a catch for them: one crew line, and they can\
   expect(o.crew.find(c => c.anglerId === third.id)).toMatchObject({ fish: 1, added: true });
 });
 
-test('the home page shows it as today\'s outing, and the Logbook lists it this season', async ({ page }) => {
+test('the home page shows it as today\'s outing, and Outings lists it this season', async ({ page }) => {
   await asMe(page);
   await page.goto('index.html');
   // Another outing logged later today on Staging would take the card; this run's is the latest
   await expect(page.locator('#todayOuting')).toContainText(LAKE);
   await expect(page.locator('#todayOuting .ot-score')).toContainText('1for 2 flags');
-  await page.goto('logbook.html');
+  await page.goto('outings.html');
   await page.locator('[data-season="this"]').click();
   await expect(page.locator('#outingList .ot-out', { hasText: LAKE })).toContainText('1 for 2');
 });

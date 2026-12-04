@@ -1,6 +1,6 @@
 // One outing: one lake on one day (?lakeId=&date=, today when there's no date). The score, the
 // flag and catch buttons, the milestones, who was out, the day in order, the catches' photos and
-// the crew logbook. Every change goes through outing_save in the database, which answers with
+// the logbook. Every change goes through outing_save in the database, which answers with
 // the whole outing again, so the page just draws what comes back.
 const O = GillbertOuting;
 const STATE_IDS = ['loadingState', 'errorState', 'outingState'];
@@ -30,6 +30,9 @@ const el = {
   writeCount: document.getElementById('writeCount'),
   writeBtn: document.getElementById('writeBtn'),
   writeMsg: document.getElementById('writeMsg'),
+  deleteBox: document.getElementById('deleteBox'),
+  deleteBtn: document.getElementById('deleteBtn'),
+  deleteMsg: document.getElementById('deleteMsg'),
 };
 
 const params = new URLSearchParams(location.search);
@@ -71,6 +74,28 @@ function render(o) {
   renderTimeline(o);
   renderPhotos(o);
   renderLogbook(o);
+  renderDelete(o);
+}
+
+// An admin can delete any outing; whoever started it, only while nothing else is on it (the
+// database checks the same). Its catches always stay.
+function renderDelete(o) {
+  const nothingElse = !o.flags.length && !o.logbook.length && !o.catches.length && o.iceInches == null
+    && !o.scoreKeptAt && !(o.milestones || []).some(m => m.at) && o.crew.every(c => c.anglerId === O.me.id);
+  const admin = O.isAdmin();
+  const can = o.id != null && (admin || (O.me.id != null && o.createdById === O.me.id && nothingElse));
+  el.deleteBtn.textContent = admin ? '🗑️ Delete this outing' : 'Started this by mistake? Delete it';
+  el.deleteBox.classList.toggle('hidden', !can);
+}
+
+async function deleteOuting() {
+  const n = outing.catches.length;
+  const what = n
+    ? `Its flags, crew adds, times and logbook lines go. Its ${O.plural(n, 'catch', 'catches')} stay, and the day shows ${n === 1 ? 'it' : 'them'} as fish only.`
+    : 'Its flags, crew adds, times and logbook lines go too.';
+  if (!(await confirmSheet(`Delete this outing? ${what}`, 'Delete it'))) return;
+  const r = await run('delete', {}, el.deleteMsg);
+  if (r) location.href = './outings.html';
 }
 
 function renderActions(o) {
@@ -426,6 +451,7 @@ document.addEventListener('click', async e => {
 });
 
 el.addCrewBtn.addEventListener('click', addCrew);
+el.deleteBtn.addEventListener('click', deleteOuting);
 
 el.writeText.addEventListener('input', () => {
   const n = el.writeText.value.length;
@@ -445,7 +471,7 @@ el.writeForm.addEventListener('submit', async e => {
 // ── Load ────────────────────────────────────────────────────────────────────
 async function load({ quiet = false } = {}) {
   if (!lakeId) {
-    el.errorMsg.textContent = 'This link doesn\'t say which lake. Open the outing from the Logbook.';
+    el.errorMsg.textContent = 'This link doesn\'t say which lake. Open the outing from Outings.';
     showState('errorState');
     return;
   }

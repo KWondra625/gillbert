@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Logbook · Gillbert</title>
+  <title>Outings · Gillbert</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./assets/theme.css" />
   <link rel="stylesheet" href="./assets/base.css" />
@@ -11,7 +11,7 @@
   <script src="./assets/settings.js"></script>
   <script src="./assets/season.js"></script>
   <link rel="stylesheet" href="./assets/outing.css" />
-  <link rel="stylesheet" href="./assets/logbook.css" />
+  <link rel="stylesheet" href="./assets/outings.css" />
 </head>
 <body class="layout-open">
   <div class="container">
@@ -19,14 +19,14 @@
     <script src="./assets/topbar.js"></script>
 
     <div class="page-head">
-      <span class="page-head-tile" aria-hidden="true">📓</span>
+      <span class="page-head-tile" aria-hidden="true">🎣</span>
       <div>
         <p class="page-head-label">The crew</p>
-        <h1>Logbook</h1>
+        <h1>Outings</h1>
       </div>
     </div>
 
-    <p class="lb-intro">Every day on the water: the score (4 for 7 is 4 fish on 7 flags), who was out, and the crew's notes.</p>
+    <p class="lb-intro">Every day on the ice: the score (4 for 7 is 4 fish on 7 flags), who was out, and the crew's notes.</p>
     <p class="ot-me hidden" id="meLine"></p>
 
     <!-- Today: the outing that's on, or "We're heading out" -->
@@ -62,7 +62,7 @@
           <p class="ot-sub" id="totalsLine"></p>
           <div id="totalScore"></div>
           <ul class="ot-crew" id="anglerScores"></ul>
-          <p class="lb-foot">A catch counts as a flag too. A day gets a score once the crew keeps it: starts the outing, logs a missed flag or marks a milestone. Other days, including every day before the Logbook, show their fish only.</p>
+          <p class="lb-foot">A catch counts as a flag too. An outing gets a score once the crew keeps it on the day: starts the outing, logs a missed flag or marks a milestone. Past days show their fish only, unless an admin turns on scoring for that day.</p>
         </section>
         <section aria-labelledby="outingsHead">
           <h2 class="lb-section" id="outingsHead">Outings</h2>
@@ -77,6 +77,6 @@
   <script src="./assets/admin.js"></script>
   <script src="./assets/avatar.js"></script>
   <script src="./assets/outing-common.js"></script>
-  <script src="./assets/logbook.js"></script>
+  <script src="./assets/outings.js"></script>
 </body>
 </html>

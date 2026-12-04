@@ -61,7 +61,7 @@ const GEAR_PHOTO_SAVE_URL   = API_BASE + "gear/photo-save";   // make its copies
 const GEAR_PHOTO_REMOVE_URL = API_BASE + "gear/photo-remove"; // take it off
 
 const OUTINGS_GET_URL  = API_BASE + "outings/get";   // one outing (lakeId + date), or today's
-const OUTINGS_LIST_URL = API_BASE + "outings/list";  // the Logbook: every outing in a date range
+const OUTINGS_LIST_URL = API_BASE + "outings/list";  // the Outings page: every outing in a date range
 const OUTINGS_SAVE_URL = API_BASE + "outings/save";  // flags, milestones, crew, logbook lines
 
 // Banner on every page of every non-production copy of the site, so it's never

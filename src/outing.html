@@ -11,11 +11,11 @@
   <script src="./assets/settings.js"></script>
   <script src="./assets/season.js"></script>
   <link rel="stylesheet" href="./assets/outing.css" />
-  <link rel="stylesheet" href="./assets/logbook.css" />
+  <link rel="stylesheet" href="./assets/outings.css" />
 </head>
 <body class="layout-open">
   <div class="container">
-    <header class="topbar" id="topbar" data-back-href="./logbook.html" data-back-label="Logbook"></header>
+    <header class="topbar" id="topbar" data-back-href="./outings.html" data-back-label="Outings"></header>
     <script src="./assets/topbar.js"></script>
 
     <div class="page-head">
@@ -78,7 +78,7 @@
           </section>
 
           <section class="ot-card" aria-labelledby="logHead">
-            <h2 id="logHead">📓 Crew logbook</h2>
+            <h2 id="logHead">📓 Logbook</h2>
             <div id="logbook"></div>
             <form class="ot-write" id="writeForm">
               <label class="sr-only" for="writeText">Add a line about the day</label>
@@ -90,11 +90,16 @@
               <p class="ot-msg" id="writeMsg" role="status"></p>
             </form>
           </section>
+          <!-- Delete: an admin, or whoever started it while nothing else is on it -->
+          <div class="ot-delete hidden" id="deleteBox">
+            <button type="button" class="tertiary-button" id="deleteBtn"></button>
+            <p class="ot-msg" id="deleteMsg" role="status"></p>
+          </div>
         </div>
       </div>
     </div>
 
-    <a href="./logbook.html" class="back-button lb-back">← Back to the Logbook</a>
+    <a href="./outings.html" class="back-button lb-back">← Back to Outings</a>
   </div>
 
   <script src="./assets/config.js"></script>

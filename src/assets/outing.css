@@ -722,3 +722,13 @@ body.has-ticker .ot-pill {
   font-size: inherit;
   padding: 0;
 }
+
+/* Delete the outing: quiet, at the bottom */
+.ot-delete {
+  margin: 4px 0 8px;
+  text-align: center;
+}
+
+.ot-delete .tertiary-button {
+  color: var(--gb-danger, #b3261e);
+}
