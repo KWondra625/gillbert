@@ -245,9 +245,9 @@ button.ot-mile-set {
   align-items: center;
   border-bottom: 1px solid var(--gb-line-soft);
   display: flex;
-  font-size: 14px;
-  gap: 10px;
-  padding: 7px 0;
+  font-size: 16px;
+  gap: 12px;
+  padding: 10px 0;
 }
 
 .ot-crew li:last-child {
@@ -261,15 +261,17 @@ button.ot-mile-set {
 
 .ot-crew .avatar {
   border-radius: 50%;
+  /* A thin take on the catch page's photo ring (--gb-photo-ring) */
+  box-shadow: 0 0 0 2px var(--gb-surface), 0 0 0 3.5px var(--gb-accent-border);
   color: #fff;
   display: inline-grid;
   flex: none;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 800;
-  height: 28px;
+  height: 38px;
   object-fit: cover;
   place-items: center;
-  width: 28px;
+  width: 38px;
 }
 
 .ot-crew-name {
@@ -280,12 +282,13 @@ button.ot-mile-set {
 .ot-crew-name small {
   color: var(--gb-faint);
   display: block;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 400;
 }
 
 .ot-crew-score {
   color: var(--gb-accent-700);
+  font-size: 16px;
   font-weight: 800;
   white-space: nowrap;
 }
