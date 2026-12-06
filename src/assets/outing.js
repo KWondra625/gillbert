@@ -102,7 +102,7 @@ async function deleteOuting() {
 function renderActions(o) {
   const btns = [];
   if (o.today && !o.exists) {
-    btns.push('<button type="button" class="ot-btn ot-btn-fish ot-btn-wide" data-start>❄️ We\'re heading out</button>');
+    btns.push('<button type="button" class="ot-btn ot-btn-fish ot-btn-wide" data-start>🧊 We\'re heading out</button>');
   }
   if (o.today) {
     btns.push(`<button type="button" class="ot-btn ot-btn-flag" data-flag>${O.FLAG_ICON} Flag, no fish</button>`);
@@ -145,7 +145,7 @@ function renderCrew(o) {
       && (O.isAdmin() || (O.me.id != null && (O.me.id === c.anglerId || O.me.id === c.addedById)));
     rows.push(`<li>${GillbertAvatar.html(anglersById[c.anglerId], c.name)}`
       + `<span class="ot-crew-name">${O.esc(c.name)}${notes.length ? `<small>${notes.join(' · ')}</small>` : ''}</span>`
-      + `<span class="ot-crew-score">${O.scoreLine(c.fish, c.flags, o.tracked)}</span>`
+      + `<span class="ot-crew-score">${O.scoreLine(c.fish, c.flags, o.tracked, { icons: false })}</span>`
       + (canRemove ? `<button type="button" class="ot-x" data-remove="${c.anglerId}" aria-label="Take ${O.esc(c.name)} off the crew">×</button>` : '')
       + '</li>');
   });
@@ -407,7 +407,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.start !== undefined) {
     const r = await run('start');
-    if (r) GillbertToast.show(`❄️ Outing started on ${r.outing.lakeName}`);
+    if (r) GillbertToast.show(`🧊 Outing started on ${r.outing.lakeName}`);
     return;
   }
   if (d.flag !== undefined) return logFlag();

@@ -136,3 +136,25 @@
   text-align: center;
   text-decoration: none;
 }
+
+/* The one-line summary under When: "3 outings · 2 lakes · 3 🐟 on 11 🚩" */
+.lb-summary {
+  color: var(--gb-on-sky);
+  font-size: 16px;
+  font-weight: 700;
+  margin: 4px 0 2px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.lb-summary .ot-sc,
+.lb-summary .ot-sc-fish {
+  color: inherit;
+}
+
+.lb-summary-note {
+  color: var(--gb-on-sky);
+  font-size: 13px;
+  margin: 0 0 6px;
+  opacity: 0.9;
+  text-shadow: var(--gb-on-sky-shadow);
+}

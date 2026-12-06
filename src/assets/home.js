@@ -207,7 +207,7 @@ function renderTodayOuting(o) {
   }).join('');
   const recent = O.timeline(o).slice(-TODAY_TIMELINE).reverse();
   card.innerHTML = `
-    <h2 id="todayOutingTitle"><span class="hard-only">❄️ Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
+    <h2 id="todayOutingTitle"><span class="hard-only">🧊 Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
     <p class="ot-sub">${O.esc(O.day(o.date))}${o.firstAt ? ` · out since ${O.esc(O.time(o.firstAt))}` : ''}</p>
     ${O.scoreHtml(o.score, o.tracked, { today: o.today })}
     ${o.crew.length ? `<ul class="ot-who">${o.crew.map(c => `<li>${O.esc(c.name)}</li>`).join('')}</ul>` : ''}
@@ -279,14 +279,14 @@ function renderOutingPill(o) {
   const pill = document.getElementById('outingPill');
   const hard = GillbertWater.current() === 'hard';
   if (!o) {
-    pill.innerHTML = `${hard ? '❄️' : '🚤'} Heading out? ${O.FLAG_ICON}`;
+    pill.innerHTML = `${hard ? '🧊' : '🚤'} Heading out? ${O.FLAG_ICON}`;
     pill.onclick = async () => {
       pill.disabled = true;
       try { await O.headingOut(); } catch (err) { alertCard(err.message); }
       pill.disabled = false;
     };
   } else {
-    pill.innerHTML = `${hard ? '❄️ Today on the ice' : '🚤 Today on the water'} · ${O.esc(o.lakeName)} <small>${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</small> ›`;
+    pill.innerHTML = `${hard ? '🧊 Today on the ice' : '🚤 Today on the water'} · ${O.esc(o.lakeName)} <small>${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</small> ›`;
     pill.onclick = () => { location.href = O.outingUrl(o.lakeId, o.date); };
   }
   pill.hidden = false;

@@ -91,10 +91,12 @@
 }
 
 .ot-btn {
+  align-items: center;   /* a one-line button sits centered beside one that wraps */
   border: 2px solid transparent;
   border-radius: var(--gb-radius-button);
   cursor: pointer;
-  display: block;
+  display: flex;
+  justify-content: center;
   font-family: inherit;
   font-size: 15px;
   font-weight: 800;
@@ -684,7 +686,7 @@ body.has-ticker .ot-pill {
   width: 18px;
 }
 
-/* "4 for 7": the fish stand out */
+/* "4 🐟 on 7": the fish stand out */
 .ot-sc b {
   font-size: 1.3em;
   font-weight: 900;
@@ -725,7 +727,7 @@ body.has-ticker .ot-pill {
 
 /* Delete the outing: quiet, at the bottom */
 .ot-delete {
-  margin: 4px 0 8px;
+  margin: 0 0 24px;   /* last on the page, under Back to Outings, away from everyday taps */
   text-align: center;
 }
 
@@ -755,4 +757,23 @@ body.has-ticker .ot-pill {
   font-weight: 700;
   padding: 0;
   text-decoration: underline;
+}
+
+/* The big score: "3 🐟 on 11 🚩", the fish biggest, the flags a step smaller */
+.ot-score:has(.ot-big-ic) {
+  align-items: center;
+}
+
+.ot-big-ic {
+  font-size: 28px;
+  line-height: 1;
+}
+
+img.ot-big-ic {
+  height: 28px;
+  width: 28px;
+}
+
+.ot-big-flags {
+  font-size: 30px;
 }

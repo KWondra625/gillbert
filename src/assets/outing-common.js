@@ -180,24 +180,33 @@
   // The orange tip-up flag (the Gear icon), in place of the 🚩 emoji
   const FLAG_ICON = '<img class="ot-flag-ico" src="./assets/tipup-icon.svg" alt="" />';
 
-  // The short score: "4 for 7" (4 fish on 7 flags, the 4 stands out) on a tracked outing; a day
-  // nobody kept score of only knows its fish: "3 fish", never "3 for 3"
-  function scoreLine(fish, flags, tracked) {
-    return tracked
-      ? `<span class="ot-sc"><b>${fish}</b> for ${flags}</span>`
-      : `<span class="ot-sc ot-sc-fish">${fish} fish</span>`;
+  // The short score: "4 🐟 on 7 🚩" (4 fish on 7 flags, the 4 stands out; the orange tip-up flag,
+  // not the emoji) on a tracked outing, with the words on hover; a day nobody kept score of only
+  // knows its fish: "3 🐟", never "3 on 3"
+  const FISH = '<span role="img" aria-label="fish">🐟</span>';
+  const FLAG_MINI = '<img class="ot-flag-ico" src="./assets/tipup-icon.svg" alt="flags" />';
+  // icons: false for rows under a big score (the per-angler lists): just "3 on 5" / "3 fish"
+  function scoreLine(fish, flags, tracked, { icons = true } = {}) {
+    if (!tracked) {
+      return `<span class="ot-sc ot-sc-fish" title="${fish} fish (flags weren’t tracked)">${fish} ${icons ? FISH : 'fish'}</span>`;
+    }
+    return `<span class="ot-sc" title="${fish} fish on ${plural(flags, 'flag')}"><b>${fish}</b>${icons ? ` ${FISH}` : ''} on ${flags}${icons ? ` ${FLAG_MINI}` : ''}</span>`;
   }
 
   // The score block: big fish number, "for 8 flags", and the share. Not tracked: the fish and why
   function scoreHtml(score, tracked, { today = false } = {}) {
+    const fishIc = '<span class="ot-big-ic" role="img" aria-label="fish">🐟</span>';
     if (!tracked) {
-      return `<div class="ot-score"><span class="ot-big">${score.fish}</span><span class="ot-on">fish</span></div>`
+      return `<div class="ot-score" title="${score.fish} fish"><span class="ot-big">${score.fish}</span>${fishIc}</div>`
         + `<p class="ot-untracked">${today
           ? 'No score yet: it starts with the first missed flag or milestone.'
           : 'Flags weren’t tracked this day, so it’s fish only.'}</p>`;
     }
-    return `<div class="ot-score"><span class="ot-big">${score.fish}</span>`
-      + `<span class="ot-on">for ${plural(score.flags, 'flag')}</span>`
+    // "3 🐟 on 11 🚩": the fish big, the flags a step smaller, the words on hover
+    return `<div class="ot-score" title="${score.fish} fish on ${plural(score.flags, 'flag')}">`
+      + `<span class="ot-big">${score.fish}</span>${fishIc}<span class="ot-on">on</span>`
+      + `<span class="ot-big ot-big-flags">${score.flags}</span>`
+      + '<img class="ot-big-ic ot-big-flag" src="./assets/tipup-icon.svg" alt="flags" />'
       + (score.flags ? `<span class="ot-pct" title="Flags that turned into fish">${pct(score.fish, score.flags)}</span>` : '')
       + '</div>';
   }
@@ -367,7 +376,7 @@
     });
     if (!lakeId) return false;
     const res = await save(lakeId, undefined, 'start');
-    if (window.GillbertToast) GillbertToast.flash(`❄️ Outing started on ${res.outing.lakeName}`);
+    if (window.GillbertToast) GillbertToast.flash(`🧊 Outing started on ${res.outing.lakeName}`);
     location.href = outingUrl(res.outing.lakeId, res.outing.date);
     return true;
   }

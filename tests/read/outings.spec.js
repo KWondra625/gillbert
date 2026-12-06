@@ -134,7 +134,7 @@ test.describe('Today on the ice (home page)', () => {
     const card = page.locator('#todayOuting');
     await expect(card).toBeVisible();
     await expect(card.locator('h2')).toContainText('Pine Lake');
-    await expect(card.locator('.ot-score')).toContainText('2for 4 flags');
+    await expect(card.locator('.ot-score')).toContainText('2🐟on4');
     await expect(card.locator('.ot-pct')).toHaveText('50%');
     await expect(card.locator('.ot-who li')).toHaveText(['Brian K', 'Kurt W', 'Korey S', 'Matt E']);
     await expect(card.locator('.ot-miles li')).toHaveCount(3);
@@ -201,9 +201,10 @@ test.describe('The outing page', () => {
     await expect(page.locator('#outingSub')).toContainText('14" of ice');
     const crew = page.locator('#crewList li');
     await expect(crew.nth(0)).toContainText('Crew');
-    await expect(crew.nth(0)).toContainText('2 for 4');
+    await expect(crew.nth(0)).toContainText('2 🐟 on 4');
     await expect(crew.nth(1)).toContainText('Brian K');
-    await expect(crew.nth(1)).toContainText('1 for 1');
+    await expect(crew.nth(1)).toContainText('1 on 1');
+    await expect(crew.nth(1)).not.toContainText('🐟');   // the angler rows stay plain
     await expect(crew.filter({ hasText: 'Matt E' })).toContainText('was out');
     await expect(crew.filter({ hasText: 'not marked' })).toContainText('1');
     const day = page.locator('#timeline li');
@@ -263,7 +264,7 @@ test.describe('The outing page', () => {
     const past = outing({ date: '2026-12-06', today: false });
     await mockOutings(page, { outing: past });
     await page.goto('outing.html?lakeId=1&date=2026-12-06');
-    await expect(page.locator('#scoreBox .ot-score')).toContainText('2for 4 flags');
+    await expect(page.locator('#scoreBox .ot-score')).toContainText('2🐟on4');
     await expect(page.locator('[data-flag]')).toHaveCount(0);
     await expect(page.locator('[data-keep]')).toHaveCount(0);
     await expect(page.locator('#milestones [data-mile]')).toHaveCount(0);
@@ -383,17 +384,17 @@ test.describe('The outing page', () => {
     await expect(page.locator('#otFlagSheet')).toContainText('Time saved.');
   });
 
-  test('a day nobody kept score of shows its fish only, never "N for N"', async ({ page }) => {
+  test('a day nobody kept score of shows its fish only, never "N on N"', async ({ page }) => {
     const old = outing({ date: '2025-01-10', today: false, id: null, tracked: false, milestones: null, iceInches: null,
       flags: [], logbook: [], unassignedMisses: 0, score: { fish: 2, misses: 0, flags: 2 },
       crew: [{ anglerId: 2, name: 'Brian K', fish: 2, misses: 0, flags: 2, added: false, addedById: null }] });
     await mockOutings(page, { outing: old });
     await page.goto('outing.html?lakeId=1&date=2025-01-10');
-    await expect(page.locator('#scoreBox .ot-score')).toHaveText('2fish');
+    await expect(page.locator('#scoreBox .ot-score')).toHaveText('2🐟');
     await expect(page.locator('#scoreBox')).toContainText('Flags weren’t tracked this day');
     await expect(page.locator('#scoreBox .ot-pct')).toHaveCount(0);
-    await expect(page.locator('#crewList li').nth(0)).toContainText('2 fish');
-    await expect(page.locator('#crewList')).not.toContainText(' for ');
+    await expect(page.locator('#crewList li').nth(0)).toContainText('2 🐟');
+    await expect(page.locator('#crewList')).not.toContainText(' on ');
     await expect(page.locator('[data-flag]')).toHaveCount(0);
     await expect(page.locator('[data-keep]')).toHaveCount(0);
   });
@@ -409,7 +410,7 @@ test.describe('The outing page', () => {
     await page.locator('#otConfirmSheet [data-ok]').click();
     await expect.poll(() => state.saves.length).toBe(1);
     expect(state.saves[0]).toMatchObject({ action: 'keep-score', admin: true });
-    await expect(page.locator('#scoreBox')).toContainText('2for 2 flags');
+    await expect(page.locator('#scoreBox')).toContainText('2🐟on2');
     await expect(page.locator('#scoreBox')).toContainText('Scoring turned on Dec 3 by Kurt W');
     await expect(page.locator('[data-flag]')).toHaveText('Add missed flags');
     await expect(page.locator('[data-keep-off]')).toBeVisible();
@@ -466,25 +467,20 @@ test.describe('Not signed in', () => {
 test.describe('The Outings page', () => {
   test.use({ identityEmail: ME });
 
-  test('All Time: totals, each angler, every outing with its score and highlight', async ({ page }) => {
+  test('All Time: one summary line, every outing with its score and highlight', async ({ page }) => {
     const state = await mockOutings(page);
     await page.goto('outings.html');
-    await expect(page.locator('#totalsLine')).toHaveText('3 outings · 2 lakes');
-    // The score counts tracked outings only; the old day's fish are told apart
-    await expect(page.locator('#totalScore .ot-score')).toContainText('3for 11 flags');
-    await expect(page.locator('#totalScore')).toContainText('On 2 tracked outings · plus 2 fish on days flags weren’t tracked (5 in all)');
-    const scores = page.locator('#anglerScores li');
-    await expect(scores).toHaveCount(3);
-    await expect(scores.nth(0)).toContainText('Brian K');
-    await expect(scores.nth(0)).toContainText('3 for 5');
-    await expect(scores.nth(1)).toContainText('0 for 3');
-    await expect(scores.nth(1)).toContainText('2 fish in all');
-    await expect(scores.nth(2)).toContainText('1 fish');
-    await expect(scores.nth(2)).not.toContainText(' for ');
+    // The score counts tracked outings only; the old day's fish get a note
+    await expect(page.locator('#totalsLine')).toHaveText('3 outings · 2 lakes · 3 🐟 on 11');
+    await expect(page.locator('#totalsLine .ot-sc')).toHaveAttribute('title', '3 fish on 11 flags');
+    await expect(page.locator('#totalsNote')).toHaveText('Plus 2 fish on days flags weren’t tracked (5 in all)');
+    await expect(page.locator('#anglerScores')).toHaveCount(0);   // per-angler scores: a later Fish of Fame board
     const cards = page.locator('#outingList .ot-out');
     await expect(cards).toHaveCount(3);
-    await expect(cards.nth(0).locator('em')).toHaveText('3 for 8');
-    await expect(cards.nth(2).locator('em')).toHaveText('2 fish');
+    await expect(cards.nth(0).locator('em')).toHaveText('3 🐟 on 8');
+    await expect(cards.nth(0).locator('.ot-sc')).toHaveAttribute('title', '3 fish on 8 flags');   // the words on hover
+    await expect(cards.nth(0).locator('.ot-sc img.ot-flag-ico')).toHaveAttribute('alt', 'flags');
+    await expect(cards.nth(2).locator('em')).toHaveText('2 🐟');
     await expect(cards.nth(0)).toContainText('🏆 24" Walleye, Brian K');
     await expect(cards.nth(0)).toHaveAttribute('href', './outing.html?lakeId=1&date=2026-12-13');
     await expect(cards.nth(1)).toContainText('"Flags all morning, nothing stuck." Matt E');

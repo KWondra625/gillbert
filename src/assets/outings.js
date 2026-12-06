@@ -12,8 +12,7 @@ const el = {
   seasonFilter: document.getElementById('seasonFilter'),
   seasonScope: document.getElementById('seasonScope'),
   totalsLine: document.getElementById('totalsLine'),
-  totalScore: document.getElementById('totalScore'),
-  anglerScores: document.getElementById('anglerScores'),
+  totalsNote: document.getElementById('totalsNote'),
   outingList: document.getElementById('outingList'),
   outingsEmpty: document.getElementById('outingsEmpty'),
 };
@@ -33,7 +32,7 @@ function renderToday(data) {
   if (o) {
     const others = (data.outings || []).filter(x => x.lakeId !== o.lakeId);
     el.todayCard.innerHTML = `<a class="lb-today-link" href="${O.outingUrl(o.lakeId, o.date)}">
-        <span><h2><span class="hard-only">❄️ Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
+        <span><h2><span class="hard-only">🧊 Today on the ice</span><span class="open-only">🚤 Today on the water</span> · ${O.esc(o.lakeName)}</h2>
         <span class="ot-sub">${O.esc(O.plural(o.crew.length, 'angler'))} out${o.firstAt ? ` since ${O.esc(O.time(o.firstAt))}` : ''} · ${O.scoreLine(o.score.fish, o.score.flags, o.tracked)}</span></span>
         <em aria-hidden="true">›</em></a>${others.length ? `<p class="ot-sub">Also today: ${others.map(x =>
         `<a href="${O.outingUrl(x.lakeId, data.date)}">${O.esc(x.lakeName)}</a>`).join(', ')}</p>` : ''}
@@ -41,7 +40,7 @@ function renderToday(data) {
       <p class="ot-msg" id="todayMsg" role="status"></p>`;
     document.getElementById('headingOutBtn').addEventListener('click', headingOut);
   } else {
-    el.todayCard.innerHTML = `<h2><span class="hard-only">❄️</span><span class="open-only">🚤</span> Heading out today?</h2>
+    el.todayCard.innerHTML = `<h2><span class="hard-only">🧊</span><span class="open-only">🚤</span> Heading out today?</h2>
       <p class="ot-sub">Start the outing so the crew can follow along, log catches and flags, and keep the logbook going all day.</p>
       <div class="ot-btns"><button type="button" class="ot-btn ot-btn-fish ot-btn-wide" id="headingOutBtn">We're heading out</button></div>
       <p class="ot-msg" id="todayMsg" role="status"></p>`;
@@ -88,22 +87,17 @@ function outingCard(x) {
 function render(data) {
   const range = seasonRange();
   const t = data.totals;
-  el.totalsLine.textContent = `${O.plural(t.outings, 'outing')} · ${O.plural(t.lakes, 'lake')}`;
-  // The score counts tracked outings only; fish from days nobody kept score of are added below
+  // One line: "3 outings · 2 lakes · 3 🐟 on 11 🚩". The score counts tracked outings only; fish
+  // from days nobody kept score of get a short note under it
   const untracked = t.fish - t.trackedFish;
-  el.totalScore.innerHTML = t.trackedOutings
-    ? O.scoreHtml({ fish: t.trackedFish, flags: t.trackedFlags }, true)
-      + `<p class="ot-untracked">On ${O.plural(t.trackedOutings, 'tracked outing')}${untracked
-        ? ` · plus ${untracked} fish on days flags weren’t tracked (${t.fish} in all)` : ''}</p>`
-    : O.scoreHtml({ fish: t.fish }, false);
-  el.anglerScores.innerHTML = data.anglers.map(a => {
-    const notes = [O.plural(a.outings, 'outing')];
-    if (a.trackedOutings && a.fish > a.trackedFish) notes.push(`${a.fish} fish in all`);
-    return `<li>${GillbertAvatar.html(anglersById[a.anglerId], a.name)}`
-      + `<span class="ot-crew-name">${O.esc(a.name)}<small>${O.esc(notes.join(' · '))}</small></span>`
-      + `<span class="ot-crew-score">${a.trackedOutings
-        ? O.scoreLine(a.trackedFish, a.trackedFlags, true) : O.scoreLine(a.fish, 0, false)}</span></li>`;
-  }).join('');
+  const score = t.trackedOutings
+    ? O.scoreLine(t.trackedFish, t.trackedFlags, true)
+    : (t.fish ? O.scoreLine(t.fish, 0, false) : '');
+  el.totalsLine.innerHTML = [O.esc(O.plural(t.outings, 'outing')), O.esc(O.plural(t.lakes, 'lake')), score]
+    .filter(Boolean).join(' · ');
+  el.totalsNote.textContent = t.trackedOutings && untracked
+    ? `Plus ${untracked} fish on days flags weren’t tracked (${t.fish} in all)` : '';
+  el.totalsNote.classList.toggle('hidden', !el.totalsNote.textContent);
   el.outingList.innerHTML = data.outings.map(outingCard).join('');
   el.outingsEmpty.textContent = range
     ? `No outings logged for ${range.label} yet. Heading out? Start one above. 🎣`

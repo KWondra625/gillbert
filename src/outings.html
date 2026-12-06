@@ -19,14 +19,14 @@
     <script src="./assets/topbar.js"></script>
 
     <div class="page-head">
-      <span class="page-head-tile" aria-hidden="true">🎣</span>
+      <span class="page-head-tile" aria-hidden="true"><span class="hard-only">🧊</span><span class="open-only">🚤</span></span>
       <div>
         <p class="page-head-label">The crew</p>
         <h1>Outings</h1>
       </div>
     </div>
 
-    <p class="lb-intro">Every day on the ice: the score (4 for 7 is 4 fish on 7 flags), who was out, and the crew's notes.</p>
+    <p class="lb-intro">Every day on the ice: the score (4 on 7 is 4 fish on 7 flags), who was out, and the crew's notes.</p>
     <p class="ot-me hidden" id="meLine"></p>
 
     <!-- Today: the outing that's on, or "We're heading out" -->
@@ -56,20 +56,16 @@
       </div>
       <p class="lb-scope hidden" id="seasonScope"></p>
 
-      <div class="ot-layout">
-        <section class="ot-card" aria-labelledby="scoresHead">
-          <h2 id="scoresHead">🏆 Scores</h2>
-          <p class="ot-sub" id="totalsLine"></p>
-          <div id="totalScore"></div>
-          <ul class="ot-crew" id="anglerScores"></ul>
-          <p class="lb-foot">A catch counts as a flag too. An outing gets a score once the crew keeps it on the day: starts the outing, logs a missed flag or marks a milestone. Past days show their fish only, unless an admin turns on scoring for that day.</p>
-        </section>
-        <section aria-labelledby="outingsHead">
-          <h2 class="lb-section" id="outingsHead">Outings</h2>
-          <div id="outingList"></div>
-          <p class="lb-empty hidden" id="outingsEmpty"></p>
-        </section>
-      </div>
+      <!-- One line: the outings, lakes and score for the When above (per-angler scores: a later
+           Fish of Fame board) -->
+      <p class="lb-summary" id="totalsLine"></p>
+      <p class="lb-summary-note hidden" id="totalsNote"></p>
+
+      <section aria-labelledby="outingsHead">
+        <h2 class="lb-section" id="outingsHead">Outings</h2>
+        <div id="outingList"></div>
+        <p class="lb-empty hidden" id="outingsEmpty"></p>
+      </section>
       <p class="ot-refresh on-sky" id="refreshLine" hidden></p>
     </div>
   </div>
@@ -77,7 +73,6 @@
   <script src="./assets/toast.js"></script>
   <script src="./assets/config.js"></script>
   <script src="./assets/admin.js"></script>
-  <script src="./assets/avatar.js"></script>
   <script src="./assets/outing-common.js"></script>
   <script src="./assets/outings.js"></script>
 </body>
