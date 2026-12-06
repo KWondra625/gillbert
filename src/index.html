@@ -10,6 +10,7 @@
   <script src="./assets/settings.js"></script>
   <script src="./assets/season.js"></script>
   <link rel="stylesheet" href="./assets/index.css" />
+  <link rel="stylesheet" href="./assets/outing.css" />
 </head>
 <body>
   <div class="home">
@@ -27,6 +28,11 @@
     </header>
 
     <main class="home-grid">
+      <!-- Today on the ice: shows only on a day with an outing (a catch, a missed flag, or
+           "We're heading out"), filled in by home.js -->
+      <section class="card ot-home" id="todayOuting" aria-labelledby="todayOutingTitle" hidden></section>
+      <p class="ot-refresh on-sky" id="outingRefresh" hidden></p>
+
       <section class="card hero" aria-labelledby="heroTitle">
         <div class="hero-top">
           <button type="button" class="hero-art" id="heroArt" aria-label="Play the animation again">
@@ -80,9 +86,9 @@
     <div class="ticker-track"><div class="ticker-run" id="tickerRun"></div></div>
   </div>
 
-  <div id="adminUnlockToast" class="toast hidden">
-    🔓 Reeled in Admin Mode!
-  </div>
+  <!-- Floating outing button, lower right: "Heading out?" with no outing today, else today's
+       outing (home.js) -->
+  <button type="button" class="ot-pill" id="outingPill" hidden></button>
 
   <!-- Admin Unlock Modal -->
   <div id="adminPinModal" class="ri-modal" role="dialog" aria-modal="true" aria-label="Admin Access">
@@ -101,9 +107,11 @@
     </div>
   </div>
 
+  <script src="./assets/toast.js"></script>
   <script src="./assets/config.js"></script>
   <script src="./assets/admin.js"></script>
   <script src="./assets/avatar.js"></script>
+  <script src="./assets/outing-common.js"></script>
   <script src="./assets/home.js"></script>
 </body>
 </html>

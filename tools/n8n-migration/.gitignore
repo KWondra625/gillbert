@@ -7,6 +7,7 @@ check*_results.json
 idmap.md
 idtable.md
 __pycache__/
+outings/drafts/
 reverse_dryrun/
 reverse_backup/
 media_rework/

@@ -1,0 +1,779 @@
+/* Outings: shared by the home page's "Today on the ice" card, the outing page and the Logbook.
+ * Colors come from theme.css, so the winter and summer looks both work. */
+
+.ot-card {
+  background: var(--gb-surface);
+  border-radius: var(--gb-radius-card);
+  box-shadow: var(--gb-shadow-card);
+  color: var(--gb-ink);
+  margin-bottom: 14px;
+  padding: 16px;
+}
+
+.ot-card h2 {
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+
+.ot-card-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.ot-card-head h2 {
+  margin: 0;
+}
+
+.ot-sub {
+  color: var(--gb-muted);
+  font-size: 13px;
+  margin: 2px 0 0;
+}
+
+/* The score: "3 fish on 8 flags  38%" */
+.ot-score {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.ot-big {
+  color: var(--gb-accent-700);
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ot-on {
+  color: var(--gb-ink-3);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ot-pct {
+  background: var(--gb-success-bg, #e3f1e8);
+  border-radius: 6px;
+  color: var(--gb-success-strong, #1f7a45);
+  font-size: 12px;
+  font-weight: 800;
+  margin-left: auto;
+  padding: 2px 7px;
+}
+
+/* Who's out: small name pills */
+.ot-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ot-who li {
+  background: var(--gb-accent-soft);
+  border-radius: 999px;
+  color: var(--gb-accent-700);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+}
+
+/* The two big buttons, for gloves */
+.ot-btns {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+.ot-btn {
+  align-items: center;   /* a one-line button sits centered beside one that wraps */
+  border: 2px solid transparent;
+  border-radius: var(--gb-radius-button);
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 14px 8px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.ot-btn:active {
+  transform: scale(0.98);
+}
+
+.ot-btn:disabled {
+  opacity: 0.6;
+}
+
+.ot-btn-flag {
+  background: #fff1e6;
+  border-color: #f5c49c;
+  color: #b4530f;
+}
+
+.ot-btn-fish {
+  background: var(--gb-btn-primary-bg);
+  color: var(--gb-btn-primary-ink);
+}
+
+.ot-btn-soft {
+  background: var(--gb-btn-secondary-bg);
+  color: var(--gb-btn-secondary-ink);
+}
+
+.ot-btn-wide {
+  grid-column: 1 / -1;
+}
+
+/* Milestones: "🛖 Shack up   6:40 AM ✓" or a Now button */
+.ot-miles {
+  border-top: 1px solid var(--gb-line-soft);
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 6px 0 0;
+}
+
+.ot-miles li {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.ot-mile-set {
+  color: var(--gb-success-strong, #1f7a45);
+  font-weight: 700;
+}
+
+.ot-mini {
+  background: var(--gb-btn-secondary-bg);
+  border: 0;
+  border-radius: 8px;
+  color: var(--gb-btn-secondary-ink);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 11px;
+}
+
+.ot-mini:disabled {
+  opacity: 0.55;
+}
+
+button.ot-mile-set {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  padding: 4px 0;
+}
+
+/* The day: a timeline */
+.ot-tl {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.ot-tl li {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--gb-line-soft);
+  display: flex;
+  font-size: 14px;
+  gap: 9px;
+  padding: 8px 0;
+}
+
+.ot-tl li:last-child {
+  border-bottom: 0;
+}
+
+.ot-tm {
+  color: var(--gb-faint);
+  flex: none;
+  font-size: 12px;
+  padding-top: 2px;
+  width: 62px;
+}
+
+.ot-ic {
+  flex: none;
+  text-align: center;
+  width: 20px;
+}
+
+.ot-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.ot-what a {
+  color: var(--gb-accent-strong);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ot-what small {
+  color: var(--gb-faint);
+  display: block;
+  font-size: 12px;
+}
+
+.ot-empty {
+  color: var(--gb-muted);
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+
+/* The crew's scores */
+.ot-crew {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.ot-crew li {
+  align-items: center;
+  border-bottom: 1px solid var(--gb-line-soft);
+  display: flex;
+  font-size: 16px;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.ot-crew li:last-child {
+  border-bottom: 0;
+}
+
+.ot-crew .ot-crew-all {
+  border-bottom: 2px solid var(--gb-line);
+  font-weight: 900;
+}
+
+.ot-crew .avatar {
+  border-radius: 50%;
+  /* A thin take on the catch page's photo ring (--gb-photo-ring) */
+  box-shadow: 0 0 0 2px var(--gb-surface), 0 0 0 3.5px var(--gb-accent-border);
+  color: #fff;
+  display: inline-grid;
+  flex: none;
+  font-size: 14px;
+  font-weight: 800;
+  height: 38px;
+  object-fit: cover;
+  place-items: center;
+  width: 38px;
+}
+
+.ot-crew-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ot-crew-name small {
+  color: var(--gb-faint);
+  display: block;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.ot-crew-score {
+  color: var(--gb-accent-700);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ot-x {
+  background: none;
+  border: 0;
+  color: var(--gb-faint);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px 6px;
+}
+
+/* Photos from the day */
+.ot-photos {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  margin-top: 8px;
+}
+
+.ot-photos a {
+  aspect-ratio: 1;
+  background: var(--gb-accent-100);
+  border-radius: 10px;
+  display: block;
+  overflow: hidden;
+}
+
+.ot-photos img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+/* The crew logbook */
+.ot-entry {
+  border-bottom: 1px solid var(--gb-line-soft);
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 9px 0;
+}
+
+.ot-entry:last-of-type {
+  border-bottom: 0;
+}
+
+.ot-entry-who {
+  align-items: center;
+  color: var(--gb-accent-700);
+  display: flex;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 6px;
+}
+
+.ot-entry-who span {
+  color: var(--gb-faint);
+  font-weight: 400;
+}
+
+.ot-entry-who .ot-mini {
+  margin-left: auto;
+}
+
+.ot-entry p {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ot-write {
+  margin-top: 10px;
+}
+
+.ot-write textarea,
+.ot-field {
+  border: 1.5px solid var(--gb-line);
+  border-radius: var(--gb-radius-control);
+  box-sizing: border-box;
+  color: var(--gb-ink);
+  font-family: inherit;
+  font-size: 16px;   /* 16px keeps iPhones from zooming in */
+  padding: 10px;
+  width: 100%;
+}
+
+.ot-write textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.ot-write-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.ot-count {
+  color: var(--gb-faint);
+  font-size: 12px;
+}
+
+.ot-msg {
+  color: var(--gb-danger-strong);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+
+.ot-msg:empty {
+  display: none;
+}
+
+/* Who's holding the phone (when the login doesn't say) */
+.ot-me {
+  color: var(--gb-on-sky);
+  font-size: 13px;
+  margin: -4px 0 12px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.ot-me button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* Bottom sheets: flag logged, who are you, pick a time / lake / angler */
+.ot-sheet-wrap {
+  align-items: flex-end;
+  background: rgba(10, 25, 40, 0.45);
+  display: none;
+  inset: 0;
+  justify-content: center;
+  position: fixed;
+  z-index: 1000;
+}
+
+.ot-sheet-wrap.open {
+  display: flex;
+}
+
+.ot-sheet {
+  animation: slideUp 0.2s ease-out;
+  background: var(--gb-surface);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+  color: var(--gb-ink);
+  max-height: 85vh;
+  max-width: 520px;
+  overflow-y: auto;
+  padding: 16px 16px max(18px, env(safe-area-inset-bottom));
+  width: 100%;
+}
+
+.ot-sheet-head {
+  align-items: center;
+  background: #17324a;
+  border-radius: 12px;
+  color: #fff;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.ot-undo {
+  background: none;
+  border: 0;
+  color: #9cd2ff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ot-sheet-q {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 10px 0 6px;
+}
+
+.ot-sheet-q span {
+  color: var(--gb-faint);
+  font-weight: 400;
+}
+
+.ot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ot-chip {
+  background: var(--gb-surface);
+  border: 1.5px solid var(--gb-line);
+  border-radius: 999px;
+  color: var(--gb-ink-2);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 12px;
+}
+
+.ot-chip.on {
+  background: var(--gb-accent-700);
+  border-color: var(--gb-accent-700);
+  color: #fff;
+}
+
+.ot-more {
+  width: 100%;
+}
+
+.ot-more summary {
+  color: var(--gb-accent-strong);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 2px;
+}
+
+/* The chips under More… wrap and space like the ones above (a <details> can't be a flex
+   box on every phone, so they sit in their own .ot-chips) */
+.ot-more .ot-chips {
+  margin-top: 2px;
+}
+
+.ot-sheet-none {
+  color: var(--gb-faint);
+  font-size: 13px;
+}
+
+.ot-sheet-msg {
+  color: var(--gb-danger-strong);
+  font-size: 13px;
+  margin: 8px 0 0;
+  min-height: 1em;
+}
+
+.ot-done {
+  margin-top: 12px;
+}
+
+/* The sheets' own buttons, so they look the same on the home page (which has no base.css) */
+.ot-sheet .primary-button,
+.ot-sheet .secondary-button {
+  border: 0;
+  border-radius: var(--gb-radius-button);
+  cursor: pointer;
+  display: block;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 14px 16px;
+  width: 100%;
+}
+
+.ot-sheet .primary-button {
+  background: var(--gb-btn-primary-bg);
+  color: var(--gb-btn-primary-ink);
+}
+
+.ot-sheet .secondary-button {
+  background: var(--gb-btn-secondary-bg);
+  color: var(--gb-btn-secondary-ink);
+}
+
+/* Logbook: one card per outing */
+.ot-out {
+  background: var(--gb-surface);
+  border-left: 5px solid var(--gb-accent);
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  color: var(--gb-ink);
+  display: block;
+  margin-bottom: 10px;
+  padding: 11px 13px;
+  text-decoration: none;
+}
+
+.ot-out-top {
+  display: flex;
+  font-weight: 800;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.ot-out-top em {
+  color: var(--gb-accent-700);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.ot-out-meta {
+  color: var(--gb-muted);
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.ot-out-hl {
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.ot-out-quote {
+  color: var(--gb-ink-3);
+  font-style: italic;
+}
+
+/* Home page: the floating outing button, lower right, above the ticker */
+.ot-pill {
+  align-items: center;
+  background: #17324a;
+  border: 0;
+  border-radius: 999px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 13px 18px;
+  position: fixed;
+  right: 16px;
+  text-decoration: none;
+  z-index: 45;
+}
+
+.ot-pill[hidden] {
+  display: none;
+}
+
+.ot-pill small {
+  color: #9cd2ff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+body.has-ticker .ot-pill {
+  bottom: calc(56px + env(safe-area-inset-bottom));
+}
+
+.ot-pill:active {
+  transform: scale(0.97);
+}
+
+/* Home page: the card's link to the full outing */
+.ot-open {
+  color: var(--gb-accent-strong);
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 10px;
+  text-align: right;
+  text-decoration: none;
+}
+
+@media (min-width: 900px) {
+  .ot-layout {
+    align-items: start;
+    display: grid;
+    gap: 0 18px;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The orange tip-up flag in place of 🚩 (buttons, timeline, sheets) */
+.ot-flag-ico {
+  height: 1.15em;
+  vertical-align: -0.22em;
+  width: 1.15em;
+}
+
+.ot-ic .ot-flag-ico {
+  height: 18px;
+  vertical-align: -3px;
+  width: 18px;
+}
+
+/* "4 🐟 on 7": the fish stand out */
+.ot-sc b {
+  font-size: 1.3em;
+  font-weight: 900;
+}
+
+/* A day nobody kept score of: just its fish, quieter */
+.ot-sc-fish {
+  color: var(--gb-muted);
+  font-weight: 700;
+}
+
+.ot-untracked {
+  color: var(--gb-muted);
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.ot-pill .ot-sc-fish {
+  color: inherit;
+}
+
+/* The flag sheet's time box and its save button, side by side */
+.ot-time-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.ot-time-row .ot-field {
+  flex: 1;
+}
+
+/* A small text button inside a line of text */
+.ot-inline {
+  font-size: inherit;
+  padding: 0;
+}
+
+/* Delete the outing: quiet, at the bottom */
+.ot-delete {
+  margin: 0 0 24px;   /* last on the page, under Back to Outings, away from everyday taps */
+  text-align: center;
+}
+
+.ot-delete .tertiary-button {
+  color: var(--gb-danger, #b3261e);
+}
+
+/* The auto refresh countdown: small, at the bottom ("🔄 Updates in 42s · Refresh now") */
+.ot-refresh {
+  color: var(--gb-muted);
+  font-size: 12.5px;
+  margin: 8px 0;
+  text-align: center;
+}
+
+.ot-refresh.on-sky {
+  color: var(--gb-on-sky, #fff);
+  text-shadow: var(--gb-on-sky-shadow, none);
+}
+
+.ot-refresh-now {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* The big score: "3 🐟 on 11 🚩", the fish biggest, the flags a step smaller */
+.ot-score:has(.ot-big-ic) {
+  align-items: center;
+}
+
+.ot-big-ic {
+  font-size: 28px;
+  line-height: 1;
+}
+
+img.ot-big-ic {
+  height: 28px;
+  width: 28px;
+}
+
+.ot-big-flags {
+  font-size: 30px;
+}

@@ -29,7 +29,7 @@ test.describe('home', () => {
     const pin = await page.evaluate(() => ADMIN_PIN);
     await page.locator('#adminPinInput').fill(pin);
     await page.locator('#adminPinSubmit').click();
-    await expect(page.locator('#adminUnlockToast')).toBeVisible();
+    await expect(page.locator('#gbToast')).toContainText('Reeled in Admin Mode!');
     // The admin links live in the shack (tackle box in open water); they show once it's opened
     await page.locator('#shackOpen').click();
     await expect(page.locator('#adminSection')).toBeVisible();

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Outing · Gillbert</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/base.css" />
+  <link rel="stylesheet" href="./assets/topbar.css" />
+  <script src="./assets/settings.js"></script>
+  <script src="./assets/season.js"></script>
+  <link rel="stylesheet" href="./assets/outing.css" />
+  <link rel="stylesheet" href="./assets/outings.css" />
+</head>
+<body class="layout-open">
+  <div class="container">
+    <header class="topbar" id="topbar" data-back-href="./outings.html" data-back-label="Outings"></header>
+    <script src="./assets/topbar.js"></script>
+
+    <div class="page-head">
+      <span class="page-head-tile" aria-hidden="true"><span class="hard-only">🧊</span><span class="open-only">🚤</span></span>
+      <div>
+        <p class="page-head-label">Outing</p>
+        <h1 id="outingTitle">Outing</h1>
+      </div>
+    </div>
+    <p class="lb-intro" id="outingSub"></p>
+    <!-- Who's holding the phone, when the login doesn't say (outing-common.js) -->
+    <p class="ot-me hidden" id="meLine"></p>
+
+    <div id="loadingState">
+      <div class="loading-indicator visible">
+        <div class="fishing-animation">🎣<span class="bobber">●</span></div>
+        <p>Loading the outing…</p>
+      </div>
+    </div>
+
+    <div id="errorState" class="hidden">
+      <div class="ot-card">
+        <p id="errorMsg">Unable to load the outing. Please check your connection and try again.</p>
+        <button id="retryBtn" class="primary-button">🔄 Try Again</button>
+      </div>
+    </div>
+
+    <div id="outingState" class="hidden">
+      <div class="ot-layout">
+        <div>
+          <!-- Score, the two big buttons and the milestones -->
+          <section class="ot-card" aria-labelledby="scoreHead">
+            <h2 id="scoreHead" class="sr-only">Score</h2>
+            <div id="scoreBox"></div>
+            <p class="ot-empty hidden" id="notStarted"></p>
+            <div class="ot-btns" id="actionBtns"></div>
+            <ul class="ot-miles" id="milestones"></ul>
+            <p class="ot-sub" id="iceLine"></p>
+            <p class="ot-msg" id="actionMsg" role="status"></p>
+          </section>
+
+          <section class="ot-card" aria-labelledby="crewHead">
+            <div class="ot-card-head">
+              <h2 id="crewHead">👥 The crew</h2>
+              <button type="button" class="ot-mini" id="addCrewBtn">＋ Add someone</button>
+            </div>
+            <ul class="ot-crew" id="crewList"></ul>
+            <p class="ot-msg" id="crewMsg" role="status"></p>
+          </section>
+
+          <section class="ot-card" aria-labelledby="dayHead">
+            <h2 id="dayHead">🕒 The day</h2>
+            <ul class="ot-tl" id="timeline"></ul>
+          </section>
+        </div>
+        <div>
+          <section class="ot-card hidden" id="photosCard" aria-labelledby="photosHead">
+            <h2 id="photosHead">📷 Photos from the day</h2>
+            <div class="ot-photos" id="photos"></div>
+          </section>
+
+          <section class="ot-card" aria-labelledby="logHead">
+            <h2 id="logHead">📓 Logbook</h2>
+            <div id="logbook"></div>
+            <form class="ot-write" id="writeForm">
+              <label class="sr-only" for="writeText">Add a line about the day</label>
+              <textarea id="writeText" maxlength="1000" placeholder="✏️ Add a line about the day…"></textarea>
+              <div class="ot-write-row">
+                <span class="ot-count" id="writeCount"></span>
+                <button type="submit" class="primary-button button-small" id="writeBtn">Add to the logbook</button>
+              </div>
+              <p class="ot-msg" id="writeMsg" role="status"></p>
+            </form>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <p class="ot-refresh on-sky" id="refreshLine" hidden></p>
+    <a href="./outings.html" class="back-button lb-back">← Back to Outings</a>
+    <!-- Delete: an admin, or whoever started it while nothing else is on it -->
+    <div class="ot-delete hidden" id="deleteBox">
+      <button type="button" class="tertiary-button" id="deleteBtn"></button>
+      <p class="ot-msg" id="deleteMsg" role="status"></p>
+    </div>
+  </div>
+
+  <script src="./assets/toast.js"></script>
+  <script src="./assets/config.js"></script>
+  <script src="./assets/admin.js"></script>
+  <script src="./assets/avatar.js"></script>
+  <script src="./assets/outing-common.js"></script>
+  <script src="./assets/outing.js"></script>
+</body>
+</html>

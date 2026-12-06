@@ -201,6 +201,13 @@ function setupBackNavigation() {
 
   // Allowlist accepted origins so unknown values safely fall back to Home.
   const destinations = {
+    // An outing page: back to that lake-day when the link names it, else Outings
+    'outing': {
+      href: /^\d{1,9}$/.test(params.get('lakeId') || '') && /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')
+        ? `./outing.html?lakeId=${params.get('lakeId')}&date=${params.get('date')}` : './outings.html',
+      topLabel: 'Outing',
+      bottomText: '← Back to the outing',
+    },
     'list': {
       href: './catches-listing.html',
       topLabel: 'Catches',
