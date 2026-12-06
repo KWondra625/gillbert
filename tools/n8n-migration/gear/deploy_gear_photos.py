@@ -373,10 +373,11 @@ def put_workflow(wf_id, live, nodes, connections):
     return get(f"/workflows/{wf_id}")
 
 
-def create(wf, tag, ids):
+def create(wf, tag, ids, ids_file=IDS_FILE):
+    """Create + tag + publish one workflow; its id is saved to ids_file straight away."""
     made = write("POST", "/workflows", wf)
     ids[wf["name"]] = made["id"]
-    json.dump(ids, open(IDS_FILE, "w", encoding="utf-8"), indent=1)
+    json.dump(ids, open(ids_file, "w", encoding="utf-8"), indent=1)
     if tag:
         write("PUT", f"/workflows/{made['id']}/tags", [{"id": tag["id"]}])
     write("POST", f"/workflows/{made['id']}/activate")
