@@ -44,6 +44,7 @@
         <div class="hidden" id="adminSectionGrid">
           <a href="./anglers-listing.html"><span class="tray-ico">🎣</span><span><b>Anglers</b><span>Records, aliases and logins</span></span></a>
           <a href="./bodies-of-water-listing.html"><span class="tray-ico">💧</span><span><b>Bodies of water</b><span>Lakes and their DNR links</span></span></a>
+          <a href="./chats.html"><span class="tray-ico">🗨️</span><span><b>Chat history</b><span>Read Catch Chat and Ask Gillbert conversations</span></span></a>
           <a href="./fish-species-listing.html"><span class="tray-ico">🐟</span><span><b>Fish species</b><span>Names and DNR details</span></span></a>
           <a href="./gear-tags.html"><span class="tray-ico">🏷️</span><span><b>Gear tags</b><span>Merge, rename or hide setup and bait choices</span></span></a>
           <a href="./media.html"><span class="tray-ico">🗂️</span><span><b>Media</b><span>Uploads, thumbnails, conversions and storage</span></span></a>

@@ -13,7 +13,8 @@
 //
 // "Test" means (see support/test-data.js): anglers, species and bodies of water named
 // "E2E Test …"; chat sessions whose id contains "e2e-test-" (Ask Gillbert and Catch Chat
-// tests set it), with their conversations and chat memory; and catches whose notes carry
+// tests set it), with their conversations, chat memory and Ask Gillbert chat
+// records; and catches whose notes carry
 // [E2E Test], that belong to a test angler, or that a test chat logged; tip-ups and gear tags
 // named "E2E Test …" (with their setups and history). Nothing else.
 //
@@ -60,7 +61,12 @@ const ROWS = {
     OR angler_id IN (SELECT id FROM anglers WHERE ${TEST_ANGLER})
     OR conversation_id IN (SELECT id FROM conversations WHERE ${TEST_SESSION})`,
   conversations: TEST_SESSION,
-  chat_messages: TEST_SESSION,
+  // Ask Gillbert keys its messages by the test's chat id. Catch Chat keys them by its own
+  // conversation id instead, but every turn it stores carries the chat id in its STATE block.
+  // (Never a key that's only the prefix: a workflow bug once stored every chat under it, real ones too.)
+  chat_messages: `${TEST_SESSION} OR session_id IN (SELECT session_id FROM chat_messages
+    WHERE left(session_id, 19) = 'catch_conversation_' AND length(session_id) > 19
+      AND message->>'content' LIKE ${sqlString(`%"session_id": "${SESSION_MARKER}%`)})`,
   anglers: TEST_ANGLER,
   fish_species: TEST_NAME,
   bodies_of_water: TEST_NAME,
@@ -72,6 +78,9 @@ const GEAR_ROWS = {
   // Case-insensitive: Catch Chat's AI can re-case a test bait ("e2e test chat bait …")
   gear_options: `name ILIKE ${sqlString(`${NAME_PREFIX} %`)}`,
 };
+// Chat History (#17): Ask Gillbert's per-chat record, once its table exists on the server.
+const ASK_CHAT_ROWS = { ask_gillbert_chats: `chat_key LIKE ${sqlString(`%${SESSION_MARKER}%`)}` };
+const ROW_ID = { ask_gillbert_chats: 'chat_key' };
 // A test angler's name on a real gear row (who added a tag, changed a setup, wrote a history
 // line) would block deleting the angler: those become "unknown" first, as a deleted angler would.
 const GEAR_BY_COLUMNS = [['gear', 'created_by_angler_id'], ['gear', 'updated_by_angler_id'],
@@ -95,6 +104,7 @@ async function main() {
 
   // Setup photos (gear stage 3), on any version of a test tip-up
   const hasGear = psql(`SELECT to_regclass('public.gear') IS NOT NULL;`) === 't';
+  const hasAskChats = psql(`SELECT to_regclass('public.ask_gillbert_chats') IS NOT NULL;`) === 't';
   const hasSetupPhotos = hasGear && psql(`SELECT count(*) FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'gear_setups' AND column_name = 'photo_viewing_url';`) === '1';
   const setupPhotos = !hasSetupPhotos ? [] : psql(`SELECT DISTINCT g.id, s.photo_blob_path FROM gear g
@@ -163,12 +173,13 @@ async function main() {
   }
 
   // ── 2. Rows, with SQL ─────────────────────────────────────────────────
-  const rows = hasGear ? { ...ROWS, ...GEAR_ROWS } : ROWS;
+  const rows = { ...ROWS, ...(hasGear ? GEAR_ROWS : {}), ...(hasAskChats ? ASK_CHAT_ROWS : {}) };
   // Leftover media rows go first (their files are handled above), then catches, then
   // test chats (catches point at conversations), then the lookups the catches pointed at. Any real catch still pointing at a test record
   // makes the delete fail, and the whole transaction rolls back.
   const report = Object.entries(rows)
-    .map(([table, where]) => `SELECT '${table}', count(*), coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM ${table} WHERE ${where};`)
+    .map(([table, where]) => { const id = ROW_ID[table] || 'id';
+      return `SELECT '${table}', count(*), coalesce(string_agg(${id}::text, ',' ORDER BY ${id}), '') FROM ${table} WHERE ${where};`; })
     .join('\n');
   const deletes = `
     DELETE FROM catch_media WHERE catch_id IN (SELECT id FROM catches WHERE ${ROWS.catches});
@@ -177,6 +188,7 @@ async function main() {
     DELETE FROM gear_options WHERE ${GEAR_ROWS.gear_options};` : ''}
     DELETE FROM conversations WHERE ${ROWS.conversations};
     DELETE FROM chat_messages WHERE ${ROWS.chat_messages};
+    ${hasAskChats ? `DELETE FROM ask_gillbert_chats WHERE ${ASK_CHAT_ROWS.ask_gillbert_chats};` : ''}
     ${hasGear ? GEAR_BY_COLUMNS.map(([t, c]) =>
       `UPDATE ${t} SET ${c} = NULL WHERE ${c} IN (SELECT id FROM anglers WHERE ${ROWS.anglers});`).join('\n    ') : ''}
     DELETE FROM anglers WHERE ${ROWS.anglers};
