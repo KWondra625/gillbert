@@ -67,8 +67,8 @@ function render(o) {
   renderActions(o);
   renderMilestones(o);
   el.iceLine.innerHTML = o.iceInches != null
-    ? `🧊 Ice: ${Number(o.iceInches)}" · <button type="button" class="tertiary-button" data-ice>Change</button>`
-    : '<button type="button" class="tertiary-button" data-ice>🧊 Add the ice thickness</button>';
+    ? `📏 Ice: ${Number(o.iceInches)}" · <button type="button" class="tertiary-button" data-ice>Change</button>`
+    : '<button type="button" class="tertiary-button" data-ice>📏 Add the ice thickness</button>';
   renderCrew(o);
   renderTimeline(o);
   renderPhotos(o);
@@ -350,7 +350,7 @@ async function editIce() {
   const current = outing.iceInches != null ? Number(outing.iceInches) : '';
   const value = await new Promise(resolve => {
     const sheet = O.sheetShell('otIceSheet', `
-      <div class="ot-sheet-head"><b>🧊 Ice thickness</b></div>
+      <div class="ot-sheet-head"><b>📏 Ice thickness</b></div>
       <label class="ot-sheet-q" for="otIce">Inches <span>(blank clears it)</span></label>
       <input type="number" id="otIce" class="ot-field" inputmode="decimal" min="0" max="99" step="0.5" value="${current}" />
       <button type="button" class="primary-button ot-done" data-ok>Save</button>
