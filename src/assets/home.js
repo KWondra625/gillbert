@@ -248,6 +248,7 @@ function setupTodayOuting() {
     if (!b) return;
     if (b.dataset.mile) { await todaySave('milestone', { key: b.dataset.mile }); return; }
     if (b.dataset.flag !== undefined) {
+      if (!(await GillbertOuting.ensureMe())) return;   // pick a name first, so the flag is theirs
       b.disabled = true;
       const r = await todaySave('flag', { anglerId: GillbertOuting.me.id });
       b.disabled = false;

@@ -496,6 +496,9 @@ BEGIN
       SELECT id INTO v_id FROM outings WHERE body_of_water_id = v_lake AND outing_date = v_day;
     END IF;
   END IF;
+  -- One save at a time per outing: two phones can't both pass a check and overwrite each other,
+  -- and a delete can't race a line being added
+  PERFORM 1 FROM outings WHERE id = v_id FOR UPDATE;
 
   -- Optional "time" ('13:20'); today it's now when left out, a past day can leave it out
   v_at := outing_time_arg(v_day, p->>'time');
@@ -590,8 +593,12 @@ BEGIN
       IF v_gear IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gear WHERE id = v_gear) THEN
         PERFORM outing_fail('That tip-up isn''t in Gillbert.');
       END IF;
-      IF p ? 'anglerId' OR p ? 'gearId' THEN
-        UPDATE outing_flags SET angler_id = v_angler, gear_id = v_gear WHERE id = gear_int(p->>'flagId');
+      -- Only what was sent changes: a key left out keeps its value, an explicit null clears it
+      IF p ? 'anglerId' THEN
+        UPDATE outing_flags SET angler_id = v_angler WHERE id = gear_int(p->>'flagId');
+      END IF;
+      IF p ? 'gearId' THEN
+        UPDATE outing_flags SET gear_id = v_gear WHERE id = gear_int(p->>'flagId');
       END IF;
       -- A new time: today's flag needs one; a past day's can be blank
       IF p ? 'time' THEN

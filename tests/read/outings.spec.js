@@ -390,6 +390,16 @@ test.describe('The outing page', () => {
     await expect(page.locator('[data-keep-off]')).toHaveCount(0);   // Shack up is set
   });
 
+  test('a sheet takes the keyboard focus and gives it back when it closes', async ({ page }) => {
+    await mockOutings(page, { outing: null });
+    await page.goto('outings.html');
+    await page.locator('#headingOutBtn').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => document.getElementById('otLakeSheet').contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('headingOutBtn');
+  });
+
   test('a set time can be changed or cleared', async ({ page }) => {
     const state = await mockOutings(page);
     await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
@@ -561,5 +571,18 @@ test.describe('The Outings page', () => {
     await mockOutings(page);
     await page.goto('outings.html');
     await expect(page.locator('#shack a[href="./outings.html"]')).toHaveCount(1);
+  });
+});
+
+test.describe('A phone with no name on it yet', () => {
+  test.use({ identityEmail: 'nobody@example.test' });
+
+  test('Flag, no fish asks who you are first, and the flag is yours', async ({ page }) => {
+    const state = await mockOutings(page);
+    await page.goto(`outing.html?lakeId=1&date=${localToday()}`);
+    await page.locator('[data-flag]').click();
+    await page.locator('#otMeSheet [data-me="2"]').click();
+    await expect.poll(() => state.saves.length).toBe(1);
+    expect(state.saves[0]).toMatchObject({ action: 'flag', anglerId: 2, byAnglerId: 2 });
   });
 });

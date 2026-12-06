@@ -116,9 +116,19 @@ function renderSeasonFilter() {
   el.seasonScope.classList.toggle('hidden', !range);
 }
 
+// Only the latest request draws: a slower answer for a season you've since left is dropped
+let listSeq = 0;
 async function loadList() {
+  const seq = ++listSeq;
   const range = seasonRange();
-  const data = await O.list(range && range.from, range && range.to);
+  let data;
+  try {
+    data = await O.list(range && range.from, range && range.to);
+  } catch (err) {
+    if (seq !== listSeq) return;   // an older request's failure doesn't matter any more
+    throw err;
+  }
+  if (seq !== listSeq) return;
   if (!data.success) throw new Error(data.message);
   render(data);
 }
@@ -131,8 +141,11 @@ async function load({ quiet = false } = {}) {
     const [{ anglers }, today] = await Promise.all([O.lookups(), O.get().catch(() => null), O.me.load()]);
     anglersById = Object.fromEntries(anglers.map(a => [a.id, a]));
     drawMe();
-    if (today && today.success) renderToday(today);
-    outingToday = Boolean(today && today.success && today.outing);
+    // A failed check keeps what's showing (and the auto refresh going); only an answer changes it
+    if (today && today.success) {
+      renderToday(today);
+      outingToday = Boolean(today.outing);
+    }
     await loadList();
     showState('listState');
   } catch (err) {

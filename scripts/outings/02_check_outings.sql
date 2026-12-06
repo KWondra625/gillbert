@@ -82,6 +82,13 @@ BEGIN
   r := outing_save(jsonb_build_object('action', 'flag-edit', 'lakeId', v_lake, 'byAnglerId', b, 'flagId', v_flag,
                                       'anglerId', a));
   ASSERT r->>'success' = 'true' AND r->'outing'->'flags'->0->>'anglerId' = a::text, 'B moves the flag to A';
+  UPDATE outing_flags SET gear_id = (SELECT id FROM gear ORDER BY id LIMIT 1) WHERE id = v_flag;
+  r := outing_save(jsonb_build_object('action', 'flag-edit', 'lakeId', v_lake, 'byAnglerId', b, 'flagId', v_flag,
+                                      'anglerId', c));
+  ASSERT (SELECT angler_id = c AND gear_id IS NOT DISTINCT FROM (SELECT id FROM gear ORDER BY id LIMIT 1)
+            FROM outing_flags WHERE id = v_flag), 'whose only: the tip-up stays';
+  r := outing_save(jsonb_build_object('action', 'flag-edit', 'lakeId', v_lake, 'byAnglerId', b, 'flagId', v_flag,
+                                      'anglerId', a));
   r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'admin', true, 'flagId', v_flag));
   ASSERT r->>'success' = 'true' AND (r->'outing'->'score'->>'flags')::int = 1, 'admin undoes it';
   r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_lake, 'admin', true, 'flagId', v_flag));

@@ -182,9 +182,9 @@ function renderLogbook(o) {
 }
 
 // An ISO time's local day, '2026-12-13'
+// The Central-time day of a moment (the outing's own day, wherever the phone is)
 function localDate(iso) {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return O.dayOf(iso);
 }
 
 function drawMe() {
@@ -264,6 +264,7 @@ function scoringNote(o) {
 
 async function logFlag() {
   if (outing.today) {
+    if (!(await O.ensureMe())) return;   // pick a name first, so the flag is theirs
     const r = await run('flag', { anglerId: O.me.id });
     if (!r) return;
     const flag = r.outing.flags.find(f => f.id === r.id);
@@ -480,6 +481,12 @@ el.writeForm.addEventListener('submit', async e => {
 });
 
 // ── Load ────────────────────────────────────────────────────────────────────
+// In the middle of something: a save, a sheet open, a line being written or edited
+function busyNow() {
+  return busy || Boolean(document.querySelector('.ot-sheet-wrap.open')) || Boolean(el.writeText.value)
+    || Boolean(el.logbook.querySelector('textarea'));
+}
+
 async function load({ quiet = false } = {}) {
   if (!lakeId) {
     el.errorMsg.textContent = 'This link doesn\'t say which lake. Open the outing from Outings.';
@@ -491,6 +498,8 @@ async function load({ quiet = false } = {}) {
     const [data, { anglers }] = await Promise.all([O.get(lakeId, date), O.lookups(), O.me.load()]);
     if (!data.success) throw new Error(data.message);
     anglersById = Object.fromEntries(anglers.map(a => [a.id, a]));
+    // A background refresh that lands after someone started typing or opened a sheet waits
+    if (quiet && busyNow()) return;
     drawMe();
     render(data.outing);
     showState('outingState');
@@ -511,7 +520,6 @@ window.addEventListener('DOMContentLoaded', () => {
     line: document.getElementById('refreshLine'),
     refresh: () => load({ quiet: true }),
     active: () => outing && outing.today,
-    paused: () => busy || Boolean(document.querySelector('.ot-sheet-wrap.open')) || Boolean(el.writeText.value)
-      || Boolean(el.logbook.querySelector('textarea')),
+    paused: busyNow,
   });
 });

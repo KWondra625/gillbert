@@ -46,7 +46,7 @@
     lookupPromise = lookupPromise || getJson(LOOKUP_URL).then(d => ({
       anglers: (d.anglers || []).slice().sort((a, b) => a.name.localeCompare(b.name)),
       lakes: (d.bodiesOfWater || []).slice().sort((a, b) => a.name.localeCompare(b.name)),
-    }));
+    })).catch(err => { lookupPromise = null; throw err; });   // a failure isn't kept: Try Again asks again
     return lookupPromise;
   }
 
@@ -97,13 +97,16 @@
 
   // ── Words and times ──────────────────────────────────────────────────────
   // "6:40 AM"
-  const time = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // Outing days and times are Central time (the database's outing day is America/Chicago), so a
+  // phone in another time zone shows and edits the same clock times the crew on the ice sees
+  const TZ = 'America/Chicago';
+  const time = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
   // '13:20' for a time box
-  const hhmm = iso => {
-    if (!iso) return '';
-    const d = new Date(iso);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  };
+  const hhmmFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ });
+  const hhmm = iso => (iso ? hhmmFmt.format(new Date(iso)) : '');
+  // The Central-time day of a moment, '2026-12-13'
+  const dayFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ });
+  const dayOf = iso => dayFmt.format(new Date(iso));
   // '2026-12-13' → "Sat, Dec 13" (with the year when it isn't this year, or when asked)
   function day(date, { weekday = true, year = false } = {}) {
     const [y, m, d] = String(date).split('-').map(Number);
@@ -113,11 +116,8 @@
     if (year || y !== new Date().getFullYear()) opts.year = 'numeric';
     return when.toLocaleDateString(undefined, opts);
   }
-  // Today on this phone, '2026-12-13'
-  function today() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
+  // Today in Central time, '2026-12-13' (the same day the database calls today)
+  const today = () => dayOf(Date.now());
   // "6:40 AM – 3:10 PM", or one time, or ''
   function span(firstAt, lastAt) {
     if (!firstAt) return '';
@@ -232,7 +232,24 @@
       sheet.addEventListener('click', e => { if (e.target === sheet) close(sheet); });
     }
     sheet.innerHTML = `<div class="ot-sheet" role="dialog" aria-modal="true">${inner}</div>`;
+    if (!sheet.classList.contains('open')) sheet._opener = document.activeElement;
     sheet.classList.add('open');
+    // Keyboard: focus moves into the sheet, and Tab goes round inside it while it's open
+    const focusables = () => [...sheet.querySelectorAll('button, a[href], input, textarea, select, summary')]
+      .filter(x => !x.disabled && x.offsetParent !== null);
+    setTimeout(() => { const f = focusables()[0]; if (f && !sheet.contains(document.activeElement)) f.focus(); }, 0);
+    if (!sheet._trap) {
+      sheet._trap = true;
+      sheet.addEventListener('keydown', e => {
+        if (e.key !== 'Tab' || !sheet.classList.contains('open')) return;
+        const list = focusables();
+        if (!list.length) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
+    }
     // Escape works like tapping outside: the sheet closes and whatever waits on it hears "cancel"
     document.addEventListener('keydown', function onKey(e) {
       if (e.key !== 'Escape') return;
@@ -241,7 +258,12 @@
     });
     return sheet;
   }
-  function close(sheet) { sheet.classList.remove('open'); }
+  function close(sheet) {
+    sheet.classList.remove('open');
+    const back = sheet._opener;
+    sheet._opener = null;
+    if (back && document.contains(back) && typeof back.focus === 'function') back.focus();
+  }
 
   async function flagSheet(o, flag, onChange) {
     const [{ anglers }, tips] = await Promise.all([lookups(), tipUps()]);
@@ -420,7 +442,8 @@
       last = Date.now();
       draw();
     }
-    line.querySelector('button').addEventListener('click', go);
+    // Refresh now and coming back to the phone wait too while you're busy (typing, a sheet open)
+    line.querySelector('button').addEventListener('click', () => { if (paused()) draw(); else go(); });
     setInterval(() => {
       if (document.hidden || running) return;
       if (active() && !paused()) {
@@ -430,7 +453,7 @@
       draw();
     }, 1000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && active() && Date.now() - last >= everyS * 1000) go();
+      if (!document.hidden && active() && !paused() && Date.now() - last >= everyS * 1000) go();
     });
     draw();
     return { draw };
@@ -444,7 +467,7 @@
 
   window.GillbertOuting = {
     MILESTONES, esc, get, list, save, lookups, me, isAdmin, ensureMe, pickMe, headingOut, autoRefresh,
-    time, hhmm, day, today, span, pct, plural, fishLabel, catchUrl, outingUrl,
+    time, hhmm, day, today, dayOf, span, pct, plural, fishLabel, catchUrl, outingUrl,
     timeline, timelineItem, scoreHtml, scoreLine, FLAG_ICON, flagSheet, sheetShell, close,
   };
 })();
