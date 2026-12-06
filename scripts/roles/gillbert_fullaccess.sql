@@ -4,7 +4,8 @@
 -- The admin login (the server's superuser) stays for DBeaver, schema scripts and backups.
 --
 -- Run as the database admin, in the Gillbert database (run the whole file). Safe to re-run:
--- it only moves ownership of what the admin owns. No password here: set one afterwards, by
+-- it only moves ownership of what the admin owns, or what an earlier app login owns (listed in
+-- earlier_owners below: production's objects were owned by gillbert_app before 2026-11-22). No password here: set one afterwards, by
 -- hand, and use it only in the n8n credential:
 --   ALTER ROLE gillbert_fullaccess PASSWORD '...';
 --
@@ -14,6 +15,10 @@
 DO $$
 DECLARE
   admin_role text := current_user;
+  -- Earlier app logins whose objects move too (one that doesn't exist is skipped). Not REASSIGN
+  -- OWNED: that would also hand over any database the login owns, Gillbert's or not.
+  earlier_owners text[] := ARRAY['gillbert_app'];
+  owners text[];
   r record;
 BEGIN
   IF (SELECT NOT rolsuper FROM pg_roles WHERE rolname = admin_role) THEN
@@ -22,14 +27,14 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gillbert_fullaccess') THEN
     CREATE ROLE gillbert_fullaccess LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
   END IF;
+  owners := ARRAY[admin_role] || ARRAY(SELECT rolname::text FROM pg_roles WHERE rolname = ANY (earlier_owners));
 
-  -- The database itself (its owner also owns the public schema, and may create schemas:
-  -- the weekly snapshot job creates one each week and drops old ones)
+  -- The database itself (its owner also owns the public schema, and may create schemas)
   EXECUTE format('ALTER DATABASE %I OWNER TO gillbert_fullaccess', current_database());
 
-  -- Every other schema the admin owns (airtable_backup, weekly snapshots)
+  -- Every other schema the admin (or an earlier owner) owns, e.g. airtable_backup
   FOR r IN SELECT nspname FROM pg_namespace
-           WHERE pg_get_userbyid(nspowner) = admin_role
+           WHERE pg_get_userbyid(nspowner) = ANY (owners)
              AND nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema' LOOP
     EXECUTE format('ALTER SCHEMA %I OWNER TO gillbert_fullaccess', r.nspname);
   END LOOP;
@@ -38,7 +43,7 @@ BEGIN
   -- follows its table). Extension objects (pg_trgm) are left alone.
   FOR r IN SELECT n.nspname, c.relname, c.relkind FROM pg_class c
            JOIN pg_namespace n ON n.oid = c.relnamespace
-           WHERE pg_get_userbyid(c.relowner) = admin_role
+           WHERE pg_get_userbyid(c.relowner) = ANY (owners)
              AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
              AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
@@ -52,7 +57,7 @@ BEGIN
   -- Our own functions (e.g. generate_catch_number), not the extension's
   FOR r IN SELECT p.oid::regprocedure AS sig FROM pg_proc p
            JOIN pg_namespace n ON n.oid = p.pronamespace
-           WHERE pg_get_userbyid(p.proowner) = admin_role AND n.nspname = 'public'
+           WHERE pg_get_userbyid(p.proowner) = ANY (owners) AND n.nspname = 'public'
              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
                              AND d.objid = p.oid AND d.deptype = 'e') LOOP
     EXECUTE format('ALTER ROUTINE %s OWNER TO gillbert_fullaccess', r.sig);

@@ -42,12 +42,7 @@ function showState(id) {
 }
 
 // This Season: the hard-water season (Nov to Mar) or the open-water one (Apr to Oct) we're in
-function thisSeason(now = new Date()) {
-  const y = now.getFullYear(), m = now.getMonth();
-  if (m >= 10) return { from: `${y}-11-01`, to: `${y + 1}-03-31`, label: `Hard water ${y}–${String(y + 1).slice(2)}` };
-  if (m <= 2) return { from: `${y - 1}-11-01`, to: `${y}-03-31`, label: `Hard water ${y - 1}–${String(y).slice(2)}` };
-  return { from: `${y}-04-01`, to: `${y}-10-31`, label: `Open water ${y}` };
-}
+const thisSeason = () => GillbertWater.season(0);   // season.js
 
 async function loadStats() {
   const q = new URLSearchParams();

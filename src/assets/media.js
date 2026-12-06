@@ -1,8 +1,10 @@
-// Media (formerly Media Activity), admin only. Four tabs: Upload History, every catch media
+// Media (formerly Media Activity), admin only. Five tabs: Upload History, every catch media
 // upload with its status, so failed or stuck conversions stand out (with Retry/Delete);
 // Thumbnail Generation, to make the small copies for files without them (#38); Apple Formats,
-// to convert older HEIC/MOV files; and a storage check for files with no record and records
-// with no file (#10, #16), which runs by itself on load.
+// to convert older HEIC/MOV files; Look-alikes, duplicate and burst uploads to keep or delete;
+// and a storage check for files with no record and records with no file (#10, #16), which runs
+// by itself on load. Thumbnail Generation, Apple Formats and Look-alikes hide themselves when
+// they have nothing to do; "Show finished tabs" brings them back.
 
 const CATCH_MEDIA_GET_URL    = API_BASE + "catch-media/get";
 const CATCH_MEDIA_RETRY_URL  = API_BASE + "catch-media/retry";
@@ -10,6 +12,7 @@ const CATCH_MEDIA_DELETE_URL = API_BASE + "catch-media/delete";
 const CATCH_MEDIA_COMMIT_URL = API_BASE + "catch-media/commit";
 const CATCH_MEDIA_ADMIN_URL  = API_BASE + "catch-media/admin";
 const CATCH_MEDIA_THUMBS_URL = API_BASE + "catch-media/thumbnails";
+const CATCH_MEDIA_LOOKALIKES_URL = API_BASE + "catch-media/lookalikes";
 
 const PAGE_SIZE = 50;
 const STATE_IDS = ['loadingState', 'errorState', 'listState'];
@@ -127,21 +130,58 @@ function renderSummary() {
   el.convertingCount.textContent = `(${converting})`;
   el.thumbsTabCount.textContent = `(${allMedia.filter(needsThumbnails).length})`;
   el.appleTabCount.textContent = `(${allMedia.filter(needsConverting).length})`;
+  updateTabVisibility();
 }
 
 // ── Tabs ───────────────────────────────────────────────────────
 
+const PANELS = { uploads: 'uploadsPanel', thumbnails: 'thumbsPanel', apple: 'applePanel',
+                 lookalikes: 'lookalikesPanel', storage: 'storagePanel' };
+let currentTab = 'uploads';
+
 function showTab(name) {
+  currentTab = name;
   document.querySelectorAll('.tab').forEach(tab => {
     const active = tab.dataset.tab === name;
     tab.classList.toggle('tab--active', active);
     tab.setAttribute('aria-selected', String(active));
   });
-  document.getElementById('uploadsPanel').classList.toggle('hidden', name !== 'uploads');
-  document.getElementById('storagePanel').classList.toggle('hidden', name !== 'storage');
-  document.getElementById('thumbsPanel').classList.toggle('hidden', name !== 'thumbnails');
-  document.getElementById('applePanel').classList.toggle('hidden', name !== 'apple');
+  for (const [tab, panel] of Object.entries(PANELS)) document.getElementById(panel).classList.toggle('hidden', tab !== name);
+  updateTabVisibility();
 }
+
+// Tabs with nothing to do hide themselves, so the page shows only what needs work. A tab still
+// shows while it's open, while it's running, and while it lists this visit's results (until its
+// Refresh); it comes back by itself when something needs doing again (a failed thumbnail, say).
+// "Show finished tabs" shows them anyway (remembered on this device), e.g. to look at an empty one.
+const FINISHED_KEY = 'gillbert.media.showFinishedTabs';
+let showFinished = false;
+try { showFinished = localStorage.getItem(FINISHED_KEY) === '1'; } catch { /* storage blocked: default */ }
+
+function finishedTabs() {
+  const done = [];
+  if (!allMedia.some(needsThumbnails) && thumbsTab.isIdle()) done.push('thumbnails');
+  if (!allMedia.some(needsConverting) && appleTab.isIdle()) done.push('apple');
+  if (lookalikes.loaded && !lookalikes.groups.length && !lookalikes.busy) done.push('lookalikes');
+  return done;
+}
+
+function updateTabVisibility() {
+  const done = finishedTabs();
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.classList.toggle('hidden', done.includes(tab.dataset.tab) && !showFinished && tab.dataset.tab !== currentTab);
+  });
+  const toggle = document.getElementById('finishedToggle');
+  toggle.classList.toggle('hidden', !done.length);
+  toggle.setAttribute('aria-pressed', String(showFinished));
+  toggle.textContent = showFinished ? 'Hide finished tabs' : `Show finished tabs (${done.length})`;
+}
+
+document.getElementById('finishedToggle').addEventListener('click', () => {
+  showFinished = !showFinished;
+  try { localStorage.setItem(FINISHED_KEY, showFinished ? '1' : '0'); } catch { /* not remembered */ }
+  updateTabVisibility();
+});
 
 function setFilter(name) {
   filter = name;
@@ -494,6 +534,7 @@ function makeBatchTab(cfg) {
     ui.stop.classList.toggle('hidden', !running);
     ui.stop.disabled = stopRequested;
     ui.stop.textContent = stopRequested ? 'Stopping after this one…' : '⏹️ Stop';
+    updateTabVisibility();
   }
 
   ui.list.addEventListener('change', e => {
@@ -576,7 +617,8 @@ function makeBatchTab(cfg) {
   });
 
   batchTabs.push(render);
-  return { render };
+  // Nothing running and no results from this visit still listed
+  return { render, isIdle: () => !running && progress.size === 0 };
 }
 
 // Thumbnail Generation (#38): photos and videos without their copies, or whose last try failed
@@ -649,6 +691,211 @@ const appleTab = makeBatchTab({
   },
 });
 
+// ── Look-alikes ────────────────────────────────────────────────────────
+
+// Found here, from the media list: (1) the same file name and size, on one catch (uploaded twice)
+// or on two catches; (2) on one catch, the same type, uploaded within 2 minutes, sizes within 3%
+// (burst shots). Linked files form one group: five copies are one group, not ten pairs. "Keep
+// both" remembers every pair in the group on the server, so it doesn't come back; a pair goes
+// away by itself when either file is deleted. Only complete uploads count.
+const BURST_SECONDS = 120;
+const BURST_SIZE = 0.03;
+const lookalikes = { loaded: false, failed: false, busy: false, kept: new Set(), groups: [] };
+const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+const lk = {
+  tabCount: document.getElementById('lookalikesTabCount'),
+  status:   document.getElementById('lookalikesStatus'),
+  list:     document.getElementById('lookalikesList'),
+  refresh:  document.getElementById('lookalikesRefreshBtn'),
+};
+
+function findLookalikeGroups() {
+  const media = allMedia.filter(m => mediaStatus(m) === 'complete' && m.fileSizeInBytes > 0);
+  const byId = new Map(media.map(m => [m.id, m]));
+  const parent = new Map(media.map(m => [m.id, m.id]));
+  const root = id => { while (parent.get(id) !== id) id = parent.get(id); return id; };
+  const links = [];   // [a, b, 'same' | 'burst']
+  const link = (a, b, why) => {
+    if (lookalikes.kept.has(pairKey(a.id, b.id))) return;
+    links.push([a.id, b.id, why]);
+    parent.set(root(a.id), root(b.id));
+  };
+
+  const sameFile = new Map();
+  for (const m of media) {
+    if (!m.originalFileName) continue;
+    const key = `${m.originalFileName.toLowerCase()}|${m.fileSizeInBytes}`;
+    sameFile.set(key, [...(sameFile.get(key) || []), m]);
+  }
+  for (const list of sameFile.values()) {
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) link(list[i], list[j], 'same');
+  }
+
+  const byCatchType = new Map();
+  for (const m of media) {
+    const key = `${m.catchNumber}|${m.mediaType}`;
+    byCatchType.set(key, [...(byCatchType.get(key) || []), m]);
+  }
+  for (const list of byCatchType.values()) {
+    list.sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt));
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if ((new Date(b.uploadedAt) - new Date(a.uploadedAt)) / 1000 > BURST_SECONDS) break;
+        const sizeGap = Math.abs(a.fileSizeInBytes - b.fileSizeInBytes) / Math.max(a.fileSizeInBytes, b.fileSizeInBytes);
+        const same = a.originalFileName && a.originalFileName.toLowerCase() === (b.originalFileName || '').toLowerCase()
+          && a.fileSizeInBytes === b.fileSizeInBytes;
+        if (!same && sizeGap <= BURST_SIZE) link(a, b, 'burst');
+      }
+    }
+  }
+
+  const groups = new Map();
+  for (const [a, b, why] of links) {
+    const g = groups.get(root(a)) || { ids: new Set(), whys: new Set() };
+    g.ids.add(a); g.ids.add(b); g.whys.add(why);
+    groups.set(root(a), g);
+  }
+  return [...groups.values()].map(g => {
+    const items = [...g.ids].map(id => byId.get(id))
+      .sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt) || a.id - b.id);
+    const catches = new Set(items.map(m => m.catchNumber));
+    const kind = catches.size > 1 ? 'catches' : g.whys.has('burst') ? (g.whys.has('same') ? 'mixed' : 'burst') : 'same';
+    return { items, kind, newest: Math.max(...items.map(m => new Date(m.uploadedAt) || 0)) };
+  }).sort((a, b) => b.newest - a.newest);
+}
+
+const LOOKALIKE_TITLES = {
+  same:    n => `Identical file, ${n} copies on one catch`,
+  catches: n => `Same file on ${n} catches`,
+  burst:   n => `${n} shots uploaded seconds apart, nearly the same size`,
+  mixed:   n => `${n} look-alikes: identical copies and burst shots`,
+};
+
+function lookalikeTile(m) {
+  const isVideo = m.mediaType === 'Video';
+  const name = m.originalFileName || m.blobPath || `${isVideo ? 'Video' : 'Photo'} #${m.id}`;
+  const previewUrl = m.thumbnailUrl || (!isVideo && PREVIEW_IMAGE_TYPES.includes(String(m.contentType || '').toLowerCase()) ? m.readUrl : '');
+  const openUrl = m.viewingUrl || m.readUrl;
+  const preview = /^https:\/\//.test(previewUrl || '')
+    ? `<img class="lookalike-preview" src="${escapeHtml(encodeURI(previewUrl))}" alt="" loading="lazy">`
+    : `<span class="lookalike-preview lookalike-preview--none" aria-hidden="true">${isVideo ? '🎬' : '📷'}</span>`;
+  const by = m.uploadedByAnglerName ? ` · by ${escapeHtml(m.uploadedByAnglerName)}` : '';
+  return `
+      <li class="lookalike-tile">
+        ${/^https:\/\//.test(openUrl || '')
+          ? `<a class="lookalike-open" href="${escapeHtml(encodeURI(openUrl))}" target="_blank" rel="noopener" aria-label="Open ${escapeHtml(name)} (opens in a new tab)">${preview}</a>`
+          : preview}
+        <div class="row-file">${escapeHtml(name)}</div>
+        <div class="row-meta">
+          <a class="row-catch" href="./catch-details.html?catchNumber=${encodeURIComponent(m.catchNumber || '')}">${escapeHtml(m.catchNumber || 'Unknown catch')}</a>
+          · ${formatSize(m.fileSizeInBytes)} · ${escapeHtml(formatDateTime(m.uploadedAt))}${by}
+        </div>
+        <button class="row-action row-action--danger" data-lk-action="delete" data-id="${m.id}" data-label="🗑️ Delete this one">🗑️ Delete this one</button>
+      </li>`;
+}
+
+function renderLookalikes() {
+  lookalikes.groups = lookalikes.loaded ? findLookalikeGroups() : [];
+  const n = lookalikes.groups.length;
+  lk.tabCount.textContent = lookalikes.failed ? '(!)' : !lookalikes.loaded ? '…' : `(${n})`;
+  lk.tabCount.classList.toggle('tab-count--alert', lookalikes.failed);
+  if (lookalikes.failed) {
+    lk.list.innerHTML = '<p class="status--error">Couldn\'t load the groups already kept, so look-alikes aren\'t shown. Press Refresh to try again. ❌</p>';
+  } else if (!lookalikes.loaded) {
+    lk.list.innerHTML = '<p class="muted">Checking…</p>';
+  } else if (!n) {
+    lk.list.innerHTML = '<p class="media-empty">No look-alikes 🎉</p>';
+  } else {
+    lk.list.innerHTML = lookalikes.groups.map((g, i) => `
+      <section class="lookalike-group" aria-label="${escapeHtml(LOOKALIKE_TITLES[g.kind](g.items.length))}">
+        <div class="lookalike-head">
+          <h3>${escapeHtml(LOOKALIKE_TITLES[g.kind](g.items.length))}</h3>
+          <button class="row-action" data-lk-action="keep" data-group="${i}" data-label="👍 Keep ${g.items.length > 2 ? 'all' : 'both'}">👍 Keep ${g.items.length > 2 ? 'all' : 'both'}</button>
+        </div>
+        <ul class="lookalike-tiles">${g.items.map(lookalikeTile).join('')}</ul>
+      </section>`).join('');
+  }
+  updateTabVisibility();
+}
+
+function setLookalikesStatus(msg, isError = false) {
+  lk.status.textContent = msg;
+  lk.status.classList.toggle('status--error', isError);
+}
+
+async function loadKept() {
+  lookalikes.failed = false;
+  try {
+    const r = await postJson(CATCH_MEDIA_LOOKALIKES_URL, { action: 'list' });
+    lookalikes.kept = new Set((r.kept || []).map(([a, b]) => pairKey(a, b)));
+    lookalikes.loaded = true;
+  } catch (err) {
+    console.error(err);
+    lookalikes.failed = true;
+  }
+  renderLookalikes();
+}
+
+lk.list.addEventListener('click', e => {
+  const button = e.target.closest('[data-lk-action]');
+  if (!button || lookalikes.busy) return;
+  if (button.dataset.lkAction === 'keep') {
+    const group = lookalikes.groups[Number(button.dataset.group)];
+    if (!group) return;
+    runLookalikeAction(button, 'Saving…', async () => {
+      await postJson(CATCH_MEDIA_LOOKALIKES_URL, { action: 'keep', mediaIds: group.items.map(m => m.id), byAnglerId: await myAnglerId() });
+      group.items.forEach(a => group.items.forEach(b => { if (a.id < b.id) lookalikes.kept.add(pairKey(a.id, b.id)); }));
+      setLookalikesStatus('Kept. That group won\'t come back.');
+    });
+  } else {
+    const id = Number(button.dataset.id);
+    armOrRun(button, 'delete', () => runLookalikeAction(button, 'Deleting…', async () => {
+      await postJson(CATCH_MEDIA_DELETE_URL, { mediaId: id });
+      allMedia = allMedia.filter(m => m.id !== id);
+      setLookalikesStatus('Deleted.');
+      await loadMedia({ keepState: true });
+    }));
+  }
+});
+
+async function runLookalikeAction(button, busyLabel, action) {
+  lookalikes.busy = true;
+  button.disabled = true;
+  button.textContent = busyLabel;
+  try {
+    await action();
+  } catch (err) {
+    console.error(err);
+    setLookalikesStatus(`${err.message} ❌`, true);
+  } finally {
+    lookalikes.busy = false;
+    renderSummary();
+    renderList();
+    renderLookalikes();
+  }
+}
+
+lk.refresh.addEventListener('click', async () => {
+  setLookalikesStatus('');
+  await Promise.all([loadKept(), loadMedia({ keepState: true })]);
+});
+
+// Who kept a group: the signed-in angler (by login email), looked up once; null when unknown
+let myAnglerIdPromise = null;
+function myAnglerId() {
+  myAnglerIdPromise ??= (async () => {
+    try {
+      const res = await fetch(API_BASE + 'get-lookup-data', { headers: { 'X-API-Key': API_KEY } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const anglers = (Array.isArray(data) ? data[0] : data)?.anglers || [];
+      return await resolveMyAnglerId(anglers);
+    } catch { return null; }
+  })();
+  return myAnglerIdPromise;
+}
+
 // ── Load ───────────────────────────────────────────────────────────────
 
 // Numbers each load: a slower, older one (e.g. a Refresh that answers after a delete's reload)
@@ -672,6 +919,7 @@ async function loadMedia({ keepState = false } = {}) {
     renderList();
     thumbsTab.render();
     appleTab.render();
+    renderLookalikes();
     showState('listState');
   } catch (err) {
     if (loadId !== latestLoad) return;
@@ -694,6 +942,8 @@ async function init() {
     return;
   }
   loadMedia();
+  // The groups already kept (Look-alikes) load alongside; that tab waits for both
+  loadKept();
   // The storage check takes a few seconds; it runs alongside the list, and the
   // Storage tile and tab heading update when it's done.
   scanStorage();

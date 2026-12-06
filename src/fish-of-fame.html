@@ -36,7 +36,24 @@
     </div>
 
     <div id="content" class="hidden">
-      <div class="group-filter hidden" id="groupFilter"></div>
+      <!-- One block, so a wide screen's three-column grid keeps the labels with their pills -->
+      <div class="fame-filters">
+      <!-- Who: shown only when anglers have groups (fish-of-fame.js) -->
+      <p class="filter-label hidden" id="groupFilterLabel"><span aria-hidden="true">👥</span> Who</p>
+      <div class="group-filter hidden" id="groupFilter" role="group" aria-labelledby="groupFilterLabel"></div>
+      <!-- When: All Time by default (early in a season, This Season is nearly empty), first like the
+           groups' "All" -->
+      <p class="filter-label" id="seasonFilterLabel"><span aria-hidden="true">📅</span> When</p>
+      <div class="group-filter season-filter" id="seasonFilter" role="group" aria-labelledby="seasonFilterLabel">
+        <button type="button" class="group-filter-btn active" data-season="all" aria-pressed="true">All Time</button>
+        <button type="button" class="group-filter-btn" data-season="this" aria-pressed="false">This Season</button>
+        <button type="button" class="group-filter-btn" data-season="last" aria-pressed="false">Last Season</button>
+      </div>
+      <p class="season-scope hidden" id="seasonScope"></p>
+      </div>
+
+      <!-- A season (or group) with no fish at all: one message in place of three empty boards -->
+      <p class="season-empty hidden" id="seasonEmpty"></p>
 
       <div class="leaderboard-section">
         <div class="section-divider"><span class="section-label">📏 Biggest Catches</span></div>

@@ -25,7 +25,7 @@
     </div>
   </div>
   <div class="container">
-    <p class="page-intro">Every photo and video upload, their thumbnails, older Apple-format files to convert, and a check that storage matches the records.</p>
+    <p class="page-intro">Every photo and video upload, their thumbnails, older Apple-format files to convert, look-alikes to review, and a check that storage matches the records.</p>
 
     <!-- ── Loading state ────────────────────────────────────────────── -->
     <div id="loadingState">
@@ -47,9 +47,12 @@
     <div id="listState" class="hidden">
       <div class="tabs" role="tablist">
         <button class="tab tab--active" role="tab" id="uploadsTab" data-tab="uploads" aria-selected="true" aria-controls="uploadsPanel">📋 Upload History <span class="tab-count" id="uploadsTabCount"></span></button>
-        <button class="tab" role="tab" id="thumbsTab" data-tab="thumbnails" aria-selected="false" aria-controls="thumbsPanel">🖼️ Thumbnail Generation <span class="tab-count" id="thumbsTabCount"></span></button>
+        <button class="tab" role="tab" id="thumbsTab" data-tab="thumbnails" aria-selected="false" aria-controls="thumbsPanel">🖼️ <span class="tab-long">Thumbnail Generation</span><span class="tab-short">Thumbnails</span> <span class="tab-count" id="thumbsTabCount"></span></button>
         <button class="tab" role="tab" id="appleTab" data-tab="apple" aria-selected="false" aria-controls="applePanel">🍎 Apple Formats <span class="tab-count" id="appleTabCount"></span></button>
+        <button class="tab" role="tab" id="lookalikesTab" data-tab="lookalikes" aria-selected="false" aria-controls="lookalikesPanel">👯 Look-alikes <span class="tab-count" id="lookalikesTabCount">…</span></button>
         <button class="tab" role="tab" id="storageTab" data-tab="storage" aria-selected="false" aria-controls="storagePanel">🧹 Storage Check <span class="tab-count" id="storageTabCount">…</span></button>
+        <!-- Tabs with nothing to do hide themselves; this brings them back (not a tab itself) -->
+        <button class="tabs-finished hidden" id="finishedToggle" type="button" aria-pressed="false"></button>
       </div>
 
       <!-- ── Uploads ────────────────────────────────────────────────── -->
@@ -107,6 +110,16 @@
         </div>
         <div id="appleStatus" class="status" role="status"></div>
         <ul id="appleList" class="media-list thumbs-list"></ul>
+      </section>
+
+      <!-- ── Look-alikes ────────────────────────────────────────────── -->
+      <section id="lookalikesPanel" class="hidden" role="tabpanel" aria-labelledby="lookalikesTab">
+        <div class="scan-head">
+          <p class="card-intro">Photos and videos that look like the same thing twice: the identical file on one catch, the same file on two catches, or shots uploaded seconds apart at nearly the same size (a burst). Keep both, and that group won't come back; or delete the one you don't want (its thumbnails go with it). Nothing changes until you press a button.</p>
+          <button id="lookalikesRefreshBtn" class="secondary-button">🔄 Refresh</button>
+        </div>
+        <div id="lookalikesStatus" class="status" role="status"></div>
+        <div id="lookalikesList"></div>
       </section>
 
       <!-- ── Storage check ──────────────────────────────────────────── -->
