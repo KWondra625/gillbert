@@ -33,6 +33,16 @@ async function mockMediaList(page, state) {
   // The tiles' images point at a fake host; answer them with a 1x1 GIF.
   await page.route(`${FAKE_STORAGE}/**`, route => route.fulfill({
     contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64') }));
+  // Look-alikes: the groups already kept (state.kept, pairs of ids); a keep is recorded in state.keeps
+  await page.route(url => url.pathname.endsWith('/catch-media/lookalikes'), route => {
+    const body = route.request().postDataJSON();
+    if (state.lookalikesFail) return route.fulfill({ status: 500, body: '' });
+    if (body.action === 'keep') {
+      (state.keeps ||= []).push(body.mediaIds);
+      return route.fulfill({ json: { success: true, kept: 1 } });
+    }
+    return route.fulfill({ json: { success: true, kept: state.kept || [] } });
+  });
 }
 
 test.describe('catch page media states', () => {
@@ -1012,7 +1022,7 @@ test.describe('media page', () => {
     await expect(page.locator('#scanBtn')).toHaveText('🔍 Scan Again');
   });
 
-  test('four tabs and no summary tiles; the chips filter, and the uploader\'s name is set apart', async ({ page }) => {
+  test('the tabs and no summary tiles; the chips filter, and the uploader\'s name is set apart', async ({ page }) => {
     await unlockAdmin(page);
     await mockMediaList(page, { items: [
       mediaItem(50, { uploadedByAnglerName: 'Kent S' }),
@@ -1025,7 +1035,7 @@ test.describe('media page', () => {
     await expect(page.locator('#mediaList .row-by')).toHaveText('by Kent S');
     await expect(page).toHaveTitle('Media · Gillbert');
     await expect(page.locator('h1')).toHaveText('Media');
-    await expect(page.locator('.tab')).toHaveText([/Upload History/, /Thumbnail Generation/, /Apple Formats/, /Storage Check/]);
+    await expect(page.locator('.tab')).toHaveText([/Upload History/, /Thumbnail Generation/, /Apple Formats/, /Look-alikes/, /Storage Check/]);
     await expect(page.locator('.stat-tile, .stat-strip')).toHaveCount(0);
 
     await page.locator('.filter-chip[data-filter="attention"]').click();
@@ -1625,5 +1635,154 @@ test.describe('media fallbacks and batch locking', () => {
     await expect(page.locator('#thumbsStatus')).toHaveText('1 done.');
     await page.locator('#appleTab').click();
     await expect(page.locator('#appleRunBtn')).toBeEnabled();
+  });
+});
+
+test.describe('Media page: finished tabs and Look-alikes', () => {
+  // A complete photo with thumbnails, so it needs nothing from the batch tabs
+  const done = (id, extra = {}) => mediaItem(id, { thumbnailStatus: 'done', thumbnailUrl: `${FAKE_STORAGE}/${id}-thumb.jpg`,
+    fileSizeInBytes: 1_000_000 + id * 100_000, ...extra });
+  const at = seconds => new Date(Date.parse('2026-11-20T18:00:00Z') + seconds * 1000).toISOString();
+  const pair = () => [
+    done(1, { originalFileName: 'A.jpg', fileSizeInBytes: 2_000_000, uploadedAt: at(0) }),
+    done(2, { originalFileName: 'A.jpg', fileSizeInBytes: 2_000_000, uploadedAt: at(30) }),
+  ];
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(url => url.pathname.endsWith('/catch-media/admin'), route => route.fulfill({ json: cleanScan }));
+    await unlockAdmin(page);
+  });
+
+  test('tabs with nothing to do hide themselves; "Show finished tabs" brings them back and is remembered', async ({ page }) => {
+    await mockMediaList(page, { items: [done(1), done(2, { uploadedAt: at(3600) })] });
+    await page.goto('media.html');
+    await expect(page.locator('#mediaList .media-row')).toHaveCount(2);
+    for (const id of ['#thumbsTab', '#appleTab', '#lookalikesTab']) await expect(page.locator(id)).toBeHidden();
+    await expect(page.locator('#uploadsTab')).toBeVisible();
+    await expect(page.locator('#storageTab')).toBeVisible();
+
+    const toggle = page.locator('#finishedToggle');
+    await expect(toggle).toHaveText('Show finished tabs (3)');
+    await toggle.click();
+    await expect(toggle).toHaveText('Hide finished tabs');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#appleTab').click();
+    await expect(page.locator('#applePanel')).toBeVisible();
+    await expect(page.locator('#appleList')).toContainText('Nothing left in an Apple format');
+
+    // Remembered on this device, so they're still shown after a reload
+    await page.reload();
+    await expect(page.locator('#thumbsTab')).toBeVisible();
+    await page.locator('#finishedToggle').click();
+    await expect(page.locator('#thumbsTab')).toBeHidden();
+  });
+
+  test('a tab with work shows, and the open tab stays while it is open', async ({ page }) => {
+    const state = { items: [done(1), mediaItem(2, { thumbnailStatus: 'missing', fileSizeInBytes: 5 })] };
+    await mockMediaList(page, state);
+    await page.goto('media.html');
+    await expect(page.locator('#thumbsTab')).toBeVisible();
+    await expect(page.locator('#appleTab')).toBeHidden();
+    await expect(page.locator('#finishedToggle')).toHaveText('Show finished tabs (2)');
+    await page.locator('#thumbsTab').click();
+    // The work gets done elsewhere: after a refresh the tab has nothing to do, but it's open, so it stays
+    state.items = [done(1), done(2, { uploadedAt: at(9000) })];
+    await page.locator('#thumbsRefreshBtn').click();
+    await expect(page.locator('#thumbsList')).toContainText('Every photo has its thumbnails');
+    await expect(page.locator('#thumbsTab')).toBeVisible();
+    await page.locator('#uploadsTab').click();
+    await expect(page.locator('#thumbsTab')).toBeHidden();
+  });
+
+  test('look-alikes: identical copies, the same file on two catches, and burst shots each make one group', async ({ page }) => {
+    await mockMediaList(page, { items: [
+      // three identical copies on one catch: one group of 3
+      done(1, { originalFileName: 'IMG_1.jpg', fileSizeInBytes: 2_000_000, uploadedAt: at(0) }),
+      done(2, { originalFileName: 'IMG_1.jpg', fileSizeInBytes: 2_000_000, uploadedAt: at(600) }),
+      done(3, { originalFileName: 'IMG_1.jpg', fileSizeInBytes: 2_000_000, uploadedAt: at(1200) }),
+      // the same file on another catch
+      done(4, { originalFileName: 'IMG_9.jpg', fileSizeInBytes: 3_000_000, uploadedAt: at(5000) }),
+      done(5, { originalFileName: 'IMG_9.jpg', fileSizeInBytes: 3_000_000, uploadedAt: at(5000), catchNumber: 'Catch 26-999' }),
+      // two shots one second apart, 1% apart in size
+      done(6, { originalFileName: 'IMG_20.jpg', fileSizeInBytes: 4_000_000, uploadedAt: at(9000) }),
+      done(7, { originalFileName: 'IMG_21.jpg', fileSizeInBytes: 4_040_000, uploadedAt: at(9001) }),
+      // not look-alikes: very different in size, or a video next to a photo, or minutes apart
+      done(8, { originalFileName: 'IMG_30.jpg', fileSizeInBytes: 4_000_000, uploadedAt: at(20000) }),
+      done(9, { originalFileName: 'IMG_31.jpg', fileSizeInBytes: 9_000_000, uploadedAt: at(20001) }),
+      done(10, { originalFileName: 'IMG_32.mp4', mediaType: 'Video', contentType: 'video/mp4', fileSizeInBytes: 4_010_000, uploadedAt: at(20002) }),
+      done(11, { originalFileName: 'IMG_33.jpg', fileSizeInBytes: 4_000_500, uploadedAt: at(20300) }),
+    ] });
+    await page.goto('media.html');
+    await expect(page.locator('#lookalikesTabCount')).toHaveText('(3)');
+    await page.locator('#lookalikesTab').click();
+    const groups = page.locator('.lookalike-group');
+    await expect(groups).toHaveCount(3);
+    await expect(groups.locator('h3')).toHaveText([
+      '2 shots uploaded seconds apart, nearly the same size',
+      'Same file on 2 catches',
+      'Identical file, 3 copies on one catch',
+    ]);
+    await expect(groups.nth(2).locator('.lookalike-tile')).toHaveCount(3);
+    await expect(groups.nth(2).locator('[data-lk-action="keep"]')).toHaveText('👍 Keep all');
+    await expect(groups.nth(0).locator('[data-lk-action="keep"]')).toHaveText('👍 Keep both');
+    await expect(groups.nth(1).locator('.row-catch')).toHaveText([catchNumber, 'Catch 26-999']);
+  });
+
+  test('Keep both remembers the group; a kept pair stays away after a reload', async ({ page }) => {
+    const state = { items: pair() };
+    await mockMediaList(page, state);
+    await page.goto('media.html');
+    await page.locator('#lookalikesTab').click();
+    await page.locator('[data-lk-action="keep"]').click();
+    await expect(page.locator('#lookalikesStatus')).toHaveText("Kept. That group won't come back.");
+    expect(state.keeps).toEqual([[1, 2]]);
+    await expect(page.locator('.lookalike-group')).toHaveCount(0);
+    await expect(page.locator('#lookalikesList')).toContainText('No look-alikes');
+    await expect(page.locator('#lookalikesTabCount')).toHaveText('(0)');
+
+    state.kept = [[1, 2]];
+    await page.reload();
+    await expect(page.locator('#lookalikesTabCount')).toHaveText('(0)');
+    await expect(page.locator('#lookalikesTab')).toBeHidden();
+  });
+
+  test('Delete this one asks twice, deletes that file only, and the group goes', async ({ page }) => {
+    const state = { items: pair() };
+    await mockMediaList(page, state);
+    const deletes = [];
+    await page.route(url => url.pathname.endsWith('/catch-media/delete'), route => {
+      const { mediaId } = route.request().postDataJSON();
+      deletes.push(mediaId);
+      state.items = state.items.filter(m => m.id !== mediaId);
+      return route.fulfill({ json: { success: true } });
+    });
+    await page.goto('media.html');
+    await page.locator('#lookalikesTab').click();
+    const del = page.locator('.lookalike-tile').nth(1).locator('[data-lk-action="delete"]');
+    await del.click();
+    await expect(del).toHaveText('Tap again to delete');
+    expect(deletes).toEqual([]);
+    await del.click();
+    await expect(page.locator('#lookalikesStatus')).toHaveText('Deleted.');
+    expect(deletes).toEqual([2]);
+    await expect(page.locator('.lookalike-group')).toHaveCount(0);
+    await expect(page.locator('#mediaList .media-row')).toHaveCount(1);
+  });
+
+  test.describe("when the kept groups can't load", () => {
+    test.use({ allowConsoleErrors: true }); // the page logs the failed load
+    test("the tab says so instead of showing groups already dealt with", async ({ page }) => {
+      const state = { lookalikesFail: true, items: pair() };
+      await mockMediaList(page, state);
+      await page.goto('media.html');
+      await expect(page.locator('#lookalikesTabCount')).toHaveText('(!)');
+      await expect(page.locator('#lookalikesTab')).toBeVisible();
+      await page.locator('#lookalikesTab').click();
+      await expect(page.locator('#lookalikesList')).toContainText("Couldn't load the groups already kept");
+      await expect(page.locator('.lookalike-group')).toHaveCount(0);
+      state.lookalikesFail = false;
+      await page.locator('#lookalikesRefreshBtn').click();
+      await expect(page.locator('.lookalike-group')).toHaveCount(1);
+    });
   });
 });

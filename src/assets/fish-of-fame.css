@@ -52,6 +52,43 @@
   border-color: white;
 }
 
+/* "Who" and "When" above the two pill rows; the season's name under When */
+.fame-filters {
+  grid-column: 1 / -1;
+}
+
+.filter-label {
+  color: var(--gb-on-sky);
+  font-size: 12px;
+  font-weight: 700;
+  grid-column: 1 / -1;
+  letter-spacing: 0.06em;
+  margin: 0 0 6px;
+  text-shadow: var(--gb-on-sky-shadow);
+  text-transform: uppercase;
+}
+
+#groupFilter {
+  margin-bottom: 14px;
+}
+
+.group-filter.season-filter {
+  margin-bottom: 8px;
+}
+
+.season-scope {
+  color: var(--gb-on-sky);
+  font-size: 13px;
+  font-weight: 600;
+  grid-column: 1 / -1;
+  margin: 0 0 18px;
+  text-shadow: var(--gb-on-sky-shadow);
+}
+
+.season-filter:has(+ .season-scope.hidden) {
+  margin-bottom: 20px;
+}
+
 /* Section dividers */
 .section-divider {
   display: flex;
@@ -274,6 +311,19 @@
   text-align: center;
   color: var(--gb-faint-2);
   font-size: 14px;
+}
+
+.season-empty {
+  background: var(--gb-surface);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  color: var(--gb-ink-3);
+  font-size: 15px;
+  grid-column: 1 / -1;
+  line-height: 1.5;
+  margin: 4px 0 24px;
+  padding: 28px 20px;
+  text-align: center;
 }
 
 /* Back Button */

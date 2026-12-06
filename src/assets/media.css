@@ -152,6 +152,107 @@
   opacity: 1;
 }
 
+/* A shorter tab name on phones, where five tabs share the row */
+.tab-short {
+  display: none;
+}
+
+/* "Show finished tabs": a quiet link at the end of the tab row, not a tab */
+.tabs-finished {
+  margin: 0 0 -2px auto;
+  padding: 10px 4px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gb-accent-600);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs-finished:hover {
+  text-decoration: underline;
+}
+
+/* ── Look-alikes ─────────────────────────────────────────────────── */
+
+.lookalike-group {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--gb-accent-150);
+  border-left: 4px solid #e0a100;
+  border-radius: 10px;
+  background: var(--gb-accent-25);
+}
+
+.lookalike-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lookalike-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  color: var(--gb-ink);
+}
+
+.lookalike-head .row-action {
+  white-space: nowrap;
+}
+
+.lookalike-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lookalike-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--gb-accent-150);
+  border-radius: 8px;
+  background: white;
+}
+
+.lookalike-tile .row-file {
+  overflow-wrap: anywhere;
+}
+
+.lookalike-tile .row-action {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.lookalike-open {
+  display: block;
+  line-height: 0;
+}
+
+.lookalike-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--gb-accent-150);
+}
+
+.lookalike-preview--none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  line-height: 1;
+}
+
 .chip-count {
   font-weight: 600;
   opacity: 0.8;
@@ -605,6 +706,35 @@
 
   .tab-count {
     white-space: nowrap;
+  }
+
+  .tab-long {
+    display: none;
+  }
+
+  .tab-short {
+    display: inline;
+  }
+
+  /* The tabs keep the row; "Show finished tabs" drops to a line of its own under them */
+  .tabs {
+    flex-wrap: wrap;
+  }
+
+  .tabs-finished {
+    order: 99;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 6px 4px;
+    text-align: right;
+  }
+
+  .lookalike-tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .lookalike-head {
+    flex-wrap: wrap;
   }
 
   .media-head {
