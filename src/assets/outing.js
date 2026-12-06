@@ -256,7 +256,7 @@ function confirmSheet(title, yes) {
 // the day has no flags), or, for an admin, that it's off
 function scoringNote(o) {
   if (o.today || !o.scoreKeptAt) return '';
-  const off = O.isAdmin() && !o.flags.length
+  const off = O.isAdmin() && !o.flags.length && !(o.milestones || []).some(m => m.at)
     ? ' · <button type="button" class="tertiary-button ot-inline" data-keep-off>Turn scoring off</button>' : '';
   return `<p class="ot-untracked">Scoring turned on ${O.esc(O.day(localDate(o.scoreKeptAt), { weekday: false }))}`
     + `${o.scoreKeptByName ? ` by ${O.esc(o.scoreKeptByName)}` : ''}${off}</p>`;
@@ -310,12 +310,14 @@ async function logFlag() {
 async function editMilestone(key) {
   const def = O.MILESTONES.find(m => m.key === key);
   const m = (outing.milestones || []).find(x => x.key === key);
+  // A past day's times change only for an admin with scoring on; whoever set one can still clear it
+  const canChange = canScore(outing);
   const choice = await new Promise(resolve => {
     const sheet = O.sheetShell('otMileSheet', `
       <div class="ot-sheet-head"><b>${def.icon} ${O.esc(def.label)}</b></div>
-      <label class="ot-sheet-q" for="otTime">What time?</label>
+      ${canChange ? `<label class="ot-sheet-q" for="otTime">What time?</label>
       <input type="time" id="otTime" class="ot-field" value="${O.hhmm(m && m.at)}" />
-      <button type="button" class="primary-button ot-done" data-ok>Save</button>
+      <button type="button" class="primary-button ot-done" data-ok>Save</button>` : ''}
       <button type="button" class="secondary-button ot-done" data-clear>Clear it</button>
       <button type="button" class="tertiary-button ot-done" data-cancel>Cancel</button>`);
     sheet.onclick = e => {

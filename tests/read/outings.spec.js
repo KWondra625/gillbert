@@ -359,6 +359,37 @@ test.describe('The outing page', () => {
     await expect(page.locator('#refreshLine')).toBeHidden();
   });
 
+  test('Escape on a sheet cancels it: the lake picker closes and nothing is started', async ({ page }) => {
+    const state = await mockOutings(page, { outing: null });
+    await page.goto('outings.html');
+    await page.locator('#headingOutBtn').click();
+    await expect(page.locator('#otLakeSheet')).toHaveClass(/open/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#otLakeSheet')).not.toHaveClass(/open/);
+    await page.locator('#headingOutBtn').click();   // the button still works
+    await expect(page.locator('#otLakeSheet')).toHaveClass(/open/);
+    expect(state.saves).toHaveLength(0);
+  });
+
+  test('a past day: whoever set a time can only clear it; an admin with scoring on can change it', async ({ page }) => {
+    const past = outing({ date: '2026-12-06', today: false });
+    await mockOutings(page, { outing: past });
+    await page.goto('outing.html?lakeId=1&date=2026-12-06');
+    await page.locator('[data-mile-edit="shackUp"]').click();
+    await expect(page.locator('#otMileSheet [data-clear]')).toBeVisible();
+    await expect(page.locator('#otMileSheet [data-ok]')).toHaveCount(0);
+  });
+
+  test('scoring can\'t be turned off while the day has times set', async ({ page }) => {
+    await unlockAdmin(page);
+    const kept = outing({ date: '2025-01-10', today: false, flags: [], unassignedMisses: 0, tracked: true,
+      isLegacy: true, scoreKeptAt: '2026-12-03T16:00:00Z', scoreKeptByName: 'Kurt W' });
+    await mockOutings(page, { outing: kept });
+    await page.goto('outing.html?lakeId=1&date=2025-01-10');
+    await expect(page.locator('#scoreBox')).toContainText('Scoring turned on');
+    await expect(page.locator('[data-keep-off]')).toHaveCount(0);   // Shack up is set
+  });
+
   test('a set time can be changed or cleared', async ({ page }) => {
     const state = await mockOutings(page);
     await page.goto(`outing.html?lakeId=1&date=${localToday()}`);

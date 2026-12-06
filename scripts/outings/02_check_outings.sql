@@ -180,6 +180,8 @@ BEGIN
   r := outing_save(jsonb_build_object('action', 'keep-score', 'lakeId', v_lake, 'admin', true, 'clear', true,
                                       'date', (outing_today() - 3)::text));
   ASSERT r->>'success' = 'false', 'keep-score off: not with flags';
+  ASSERT outing_time_arg(outing_today(), '24:00') IS NULL AND outing_time_arg(outing_today(), '23:59') IS NOT NULL,
+    'times run 00:00 to 23:59';
 
   -- The list: two outings this week, both catches, the logbook line, A and C scored
   r := outings_list(jsonb_build_object('from', (outing_today() - 7)::text, 'to', v_today));
@@ -232,7 +234,13 @@ BEGIN
   r := outing_save(jsonb_build_object('action', 'delete', 'lakeId', v_lake, 'admin', true));
   ASSERT r->>'success' = 'false', 'delete twice: already gone';
 
-  RAISE NOTICE 'outings: all checks passed';
+  -- A flag or line named on another outing's save is "not there" (never touched)
+  r := outing_save(jsonb_build_object('action', 'start', 'lakeId', v_note, 'byAnglerId', a));
+  SELECT max(f.id) INTO v_flag FROM outing_flags f JOIN outings o ON o.id = f.outing_id WHERE o.body_of_water_id = v_lake;
+  r := outing_save(jsonb_build_object('action', 'unflag', 'lakeId', v_note, 'admin', true, 'flagId', v_flag));
+  ASSERT r->>'success' = 'false' AND EXISTS (SELECT 1 FROM outing_flags WHERE id = v_flag), 'unflag: only this outing''s flags';
+
+    RAISE NOTICE 'outings: all checks passed';
 END $$;
 
 SELECT 'outings: all checks passed' AS result;

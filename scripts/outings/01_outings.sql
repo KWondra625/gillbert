@@ -120,7 +120,8 @@ END $$;
 CREATE OR REPLACE FUNCTION outing_time_arg(p_day date, p text) RETURNS timestamptz
 LANGUAGE plpgsql STABLE AS $$
 BEGIN
-  IF btrim(coalesce(p, '')) !~ '^\d{1,2}:\d{2}$' THEN RETURN NULL; END IF;
+  -- 'HH:MM', 00:00 to 23:59 ('24:00' would land on the next day)
+  IF btrim(coalesce(p, '')) !~ '^([01]?\d|2[0-3]):[0-5]\d$' THEN RETURN NULL; END IF;
   RETURN (p_day + btrim(p)::time) AT TIME ZONE 'America/Chicago';
 EXCEPTION WHEN others THEN
   RETURN NULL;
@@ -543,6 +544,10 @@ BEGIN
     IF coalesce(p->>'clear', '') = 'true' THEN
       IF EXISTS (SELECT 1 FROM outing_flags WHERE outing_id = v_id) THEN
         PERFORM outing_fail('Undo this day''s missed flags first.');
+      END IF;
+      IF EXISTS (SELECT 1 FROM outings WHERE id = v_id
+                   AND (shack_up_at IS NOT NULL OR lines_in_at IS NOT NULL OR last_line_out_at IS NOT NULL)) THEN
+        PERFORM outing_fail('Clear this day''s times first.');
       END IF;
       UPDATE outings SET score_kept_at = NULL, score_kept_by = NULL, updated_at = now() WHERE id = v_id;
     ELSE

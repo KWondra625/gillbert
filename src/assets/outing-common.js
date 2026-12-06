@@ -233,8 +233,11 @@
     }
     sheet.innerHTML = `<div class="ot-sheet" role="dialog" aria-modal="true">${inner}</div>`;
     sheet.classList.add('open');
+    // Escape works like tapping outside: the sheet closes and whatever waits on it hears "cancel"
     document.addEventListener('keydown', function onKey(e) {
-      if (e.key === 'Escape') { close(sheet); document.removeEventListener('keydown', onKey); }
+      if (e.key !== 'Escape') return;
+      document.removeEventListener('keydown', onKey);
+      if (sheet.classList.contains('open')) sheet.click();
     });
     return sheet;
   }
@@ -272,7 +275,11 @@
     const sheet = sheetShell('otFlagSheet', draw());
     const msg = () => sheet.querySelector('.ot-sheet-msg');
 
+    // One save at a time, so quick taps can't land out of order
+    let saving = false;
     async function change(action, extra) {
+      if (saving) return false;
+      saving = true;
       try {
         const r = await save(o.lakeId, o.date, action, { flagId: flag.id, ...extra });
         onChange(r.outing);
@@ -281,6 +288,8 @@
       } catch (err) {
         msg().textContent = err.message;
         return false;
+      } finally {
+        saving = false;
       }
     }
 
@@ -303,12 +312,15 @@
         else b.disabled = false;
         return;
       }
+      if (saving) return;
       const openMore = [...sheet.querySelectorAll('details')].map(d => d.open);
+      const typedTime = sheet.querySelector('#otFlagTime').value;   // not saved yet: keep it
       if (b.dataset.angler) anglerId = Number(b.dataset.angler) === anglerId ? null : Number(b.dataset.angler);
       if (b.dataset.gear) gearId = Number(b.dataset.gear) === gearId ? null : Number(b.dataset.gear);
       if (!b.dataset.angler && !b.dataset.gear) return;
       sheet.querySelector('.ot-sheet').innerHTML = draw();
       sheet.querySelectorAll('details').forEach((d, i) => { if (openMore[i]) d.open = true; });
+      sheet.querySelector('#otFlagTime').value = typedTime;
       await change('flag-edit', { anglerId, gearId });
     };
   }
