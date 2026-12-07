@@ -4,9 +4,11 @@
 // the identity fixture, on a test chat session; cleanup removes the catch, the
 // conversation and the chat memory. Gear stage 5: the angler also names a test tip-up and a
 // test bait, and both land on the catch (cleanup removes the tip-up and the bait choice too).
+// Recent lake (2026-12-06): the angler is on today's outing on a test lake. A lake they name
+// still wins ("Pine Lake"); a catch with no lake said goes on the outing's lake.
 const { test, expect, unlockAdmin } = require('../support/fixtures');
 const { getCatches, getLookups } = require('../support/staging-api');
-const { requireStagingWrites, testName, RUN_ID, useTestChatSession } = require('../support/test-data');
+const { requireStagingWrites, testName, RUN_ID, useTestChatSession, apiPost } = require('../support/test-data');
 
 requireStagingWrites();
 test.skip(process.env.CATCH_CHAT_TESTS !== '1', 'set CATCH_CHAT_TESTS=1 to run the Catch Chat test');
@@ -17,14 +19,35 @@ const EMAIL = `e2e-chat-${RUN_ID}@example.com`;
 const ANGLER = testName('Chat Angler');
 const TIP_UP = testName('Chat Tip-up');
 const BAIT = testName('Chat Bait');
+const LAKE = testName('Chat Lake');
 const MAX_TURNS = 5;
 
 async function me() {
   return (await getLookups()).anglers.find(a => a.name === ANGLER);
 }
-async function myCatch() {
+async function myCatches() {
   const angler = await me();
-  return angler && (await getCatches()).find(c => c.anglerId === angler.id);
+  return angler ? (await getCatches()).filter(c => c.anglerId === angler.id) : [];
+}
+async function myCatch() {
+  return (await myCatches())[0];
+}
+
+// Talk until a catch saves (or MAX_TURNS): answers who caught it, otherwise confirms
+async function chatUntilSaved(page, firstMessage, catchesBefore) {
+  const replies = page.locator('.message--gillbert:not(.message--thinking):not(.message--error)');
+  let said = firstMessage;
+  for (let turn = 0; turn < MAX_TURNS && (await myCatches()).length <= catchesBefore; turn++) {
+    const before = await replies.count();
+    await page.locator('#chatInput').fill(said);
+    await page.locator('#chatSendBtn').click();
+    await expect(replies).toHaveCount(before + 1, { timeout: 110_000 });
+    await expect(page.locator('.message--error')).toHaveCount(0);
+    const asked = (await replies.last().textContent()).toLowerCase();
+    said = /who (caught|gets|landed|reeled)|whose|angler name|your name|which angler/.test(asked)
+      ? 'Me, I caught it myself.'
+      : "Yes, that's all correct. Please save it.";
+  }
 }
 
 test('set up: a test angler with a login email', async ({ page }) => {
@@ -44,6 +67,17 @@ test('set up: a test tip-up for the angler to name', async ({ page }) => {
   await expect(page).toHaveURL(/gear-setup\.html\?id=\d+&new=1/);
 });
 
+test('set up: a test lake, and the angler heading out on it today', async ({ page }) => {
+  await unlockAdmin(page);
+  await page.goto('create-body-of-water.html');
+  await page.locator('#name').fill(LAKE);
+  await page.locator('#createBtn').click();
+  await expect(page).toHaveURL(/edit-body-of-water\.html\?id=\d+/);
+  const lakeId = Number(new URL(page.url()).searchParams.get('id'));
+  const r = await apiPost('outings/save', { action: 'start', lakeId, byAnglerId: (await me()).id });
+  expect(r.success, r.message).toBe(true);
+});
+
 test.describe('logged in as the test angler', () => {
   test.use({ identityEmail: EMAIL });
 
@@ -56,22 +90,8 @@ test.describe('logged in as the test angler', () => {
 
     await useTestChatSession(page, 'gillbert_chat_session');
     await page.goto('catch-chat.html');
-    const replies = page.locator('.message--gillbert:not(.message--thinking):not(.message--error)');
-    let said = `I caught a 21 inch ${speciesName} on ${water.name} today at 2pm, in 8 feet of water, on tip-up ${TIP_UP} with ${BAIT} for bait. No notes.`;
-
-    // Answer like a person would: Gillbert sometimes takes "I" to mean the logged-in
-    // angler and sometimes asks who caught it, so reply to what it actually asked.
-    for (let turn = 0; turn < MAX_TURNS && !(await myCatch()); turn++) {
-      const before = await replies.count();
-      await page.locator('#chatInput').fill(said);
-      await page.locator('#chatSendBtn').click();
-      await expect(replies).toHaveCount(before + 1, { timeout: 110_000 });
-      await expect(page.locator('.message--error')).toHaveCount(0);
-      const asked = (await replies.last().textContent()).toLowerCase();
-      said = /who (caught|gets|landed|reeled)|whose|angler name|your name|which angler/.test(asked)
-        ? 'Me, I caught it myself.'
-        : "Yes, that's all correct. Please save it.";
-    }
+    // On today's outing on the test lake, but naming Pine Lake: what they said wins
+    await chatUntilSaved(page, `I caught a 21 inch ${speciesName} on ${water.name} today at 2pm, in 8 feet of water, on tip-up ${TIP_UP} with ${BAIT} for bait. No notes.`, 0);
 
     const saved = await myCatch();
     expect(saved, `a catch was saved within ${MAX_TURNS} turns`).toBeTruthy();
@@ -85,5 +105,17 @@ test.describe('logged in as the test angler', () => {
     expect(saved.bait).toBe(BAIT);
     // Gillbert's reply names the new catch, and the page turns that into a link.
     await expect(page.locator(`a.chat-catch-link`, { hasText: saved.catchNumber })).toBeVisible();
+  });
+
+  test('a catch with no lake said goes on the lake of the outing today', async ({ page }) => {
+    test.setTimeout(MAX_TURNS * 120_000);
+    const before = (await myCatches()).length;
+    await useTestChatSession(page, 'gillbert_chat_session');
+    await page.goto('catch-chat.html');
+    await chatUntilSaved(page, 'Another one! I caught a 15 inch walleye at 3pm, 10 feet of water, no tip-up or bait to note, no notes.', before);
+    const all = await myCatches();
+    expect(all.length, 'a second catch was saved').toBe(before + 1);
+    const second = all.find(c => c.length === 15);
+    expect(second && second.bodyOfWaterName).toBe(LAKE);
   });
 });
