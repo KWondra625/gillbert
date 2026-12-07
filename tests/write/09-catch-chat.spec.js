@@ -85,7 +85,11 @@ test.describe('logged in as the test angler', () => {
     test.setTimeout(MAX_TURNS * 120_000);
     const { fishSpecies, bodiesOfWater } = await getLookups();
     const species = fishSpecies.find(s => s.name === 'Northern Pike') || fishSpecies[0];
-    const water = bodiesOfWater.find(w => w.name === 'Pine Lake') || bodiesOfWater[0];
+    // A real lake that isn't the outing's: if Pine Lake were missing, a fallback could be this run's
+    // own test lake, and "the named lake wins" would pass without testing anything
+    const water = bodiesOfWater.find(w => w.name === 'Pine Lake');
+    expect(water, 'Pine Lake exists on Staging').toBeTruthy();
+    expect(water.name).not.toBe(LAKE);
     const speciesName = species.displayNameOverride || species.name;
 
     await useTestChatSession(page, 'gillbert_chat_session');

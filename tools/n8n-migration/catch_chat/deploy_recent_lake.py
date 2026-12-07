@@ -8,8 +8,9 @@ helping (5-10 catches over a few hours shouldn't need the lake every time), but 
 names must win, and only active lakes may be suggested.
 
 One workflow changes, Gillbert - Catch Chat:
-  - "Get Most Recent Catch" becomes one query (same node, same place): the suggested lake, in this
-    order: the outing the chatting angler is on today, their own last catch in the last 12 hours,
+  - "Get Most Recent Catch" becomes one query (same node, same place; carries on if it fails): the
+    suggested lake, in this order: an outing the chatting angler headed out on today (on its crew by
+    hand), their own last catch in the last 12 hours,
     the crew's last catch in the last 12 hours. Active lakes only. It also returns the crew's last
     catch (active lakes only) for the "another one already!" flavor, as before.
   - "Build Recent Context Note" writes "Suggested lake if the angler doesn't name one: <lake> (<why>)."
@@ -46,13 +47,14 @@ CHAT_WF = "Gillbert - Catch Chat"
 
 # $1: the chatting angler's id (may be blank). The outing day is Central time (outing_today()).
 RECENT_SQL = """WITH me AS (SELECT NULLIF($1::text, '')::int AS id),
-on_outing AS (   -- 1. the outing the chatting angler is on today: one they headed out on (on its crew by
-                 --    hand) first, then the busiest
+on_outing AS (   -- 1. an outing the chatting angler headed out on today (on its crew by hand: "We're
+                 --    heading out" or "Add someone"); a lake they only caught on is tier 2's job, so a
+                 --    busier lake from this morning can't beat the one they moved to
   SELECT w.name, 'outing' AS src
   FROM me
-  JOIN outing_crew(outing_today(), outing_today()) c ON c.angler_id = me.id
+  JOIN outing_crew(outing_today(), outing_today()) c ON c.angler_id = me.id AND c.added
   JOIN bodies_of_water w ON w.id = c.lake_id AND w.status = 'Active'
-  ORDER BY c.added DESC, c.fish + c.misses DESC, w.name
+  ORDER BY c.fish + c.misses DESC, w.name
   LIMIT 1),
 mine AS (        -- 2. their own last catch in the last 12 hours
   SELECT d.body_of_water_name AS name, 'mine' AS src
@@ -82,7 +84,8 @@ SELECT (SELECT name FROM pick) AS suggested_lake, (SELECT src FROM pick) AS sugg
 FROM (SELECT 1) one
 LEFT JOIN crew ON true;"""
 
-ANGLER_PARAM = "={{ $('Set Context').item.json.logged_in_angler_id || '' }}"
+# As an array, so a blank id is still one (empty) parameter, like the repo's other scripts
+ANGLER_PARAM = "={{ [ String($('Set Context').item.json.logged_in_angler_id ?? '') ] }}"
 
 # The lake a new chat starts with (STATE's body_of_water_raw). It was the crew's last catch's lake,
 # inactive lakes included: that's what put the Staging test's catch on its inactive test lake.
@@ -181,6 +184,7 @@ def plan(live):
     recent["parameters"] = {"operation": "executeQuery", "query": RECENT_SQL,
                             "options": {"queryReplacement": ANGLER_PARAM}}
     recent["alwaysOutputData"] = True
+    recent["onError"] = "continueRegularOutput"   # a failed lookup never stops the chat: no suggestion, that's all
     node(nodes, "Build Recent Context Note")["parameters"]["jsCode"] = NOTE_JS
     # A new chat starts with the lake pre-filled: the suggested lake now, not the crew's last catch
     cols = node(nodes, "Insert New Local Conversation Record")["parameters"]["columns"]["value"]
@@ -219,7 +223,12 @@ if RESTORE:
         old = json.load(open(os.path.join(RESTORE, f), encoding="utf-8"))
         live = get(f"/workflows/{old['id']}")
         back = put_workflow(old["id"], live, old["nodes"], old["connections"])
-        print(f"restored {old['name']} ({old['id']}) active={back['active']}")
+        want = {n["name"]: (n["parameters"], n.get("alwaysOutputData"), n.get("onError")) for n in old["nodes"]}
+        ok = len(back["nodes"]) == len(old["nodes"]) and all(
+            want.get(x["name"]) == (x["parameters"], x.get("alwaysOutputData"), x.get("onError")) for x in back["nodes"])
+        print(f"restored {old['name']} ({old['id']}): read-back {'OK' if ok else 'MISMATCH'} (active={back['active']})")
+        if not ok:
+            sys.exit("STOP: the restore didn't read back as the backup; check the workflow in n8n")
     sys.exit("Restore done.")
 
 backup_dir = os.path.join(HERE, "drafts", f"recent_lake_backup_{HOST}_{STAMP}")
@@ -230,18 +239,18 @@ nodes = plan(live)
 old_nodes = {n["name"]: n for n in live["nodes"]}
 for n in nodes:
     o = old_nodes[n["name"]]
-    if n["parameters"] != o["parameters"] or n.get("alwaysOutputData") != o.get("alwaysOutputData"):
-        show_diff(f"{CHAT_WF} / {n['name']}", {**o["parameters"], "_alwaysOutputData": o.get("alwaysOutputData")},
-                  {**n["parameters"], "_alwaysOutputData": n.get("alwaysOutputData")})
+    if n["parameters"] != o["parameters"] or (n.get("alwaysOutputData"), n.get("onError")) != (o.get("alwaysOutputData"), o.get("onError")):
+        show_diff(f"{CHAT_WF} / {n['name']}", {**o["parameters"], "_alwaysOutputData": o.get("alwaysOutputData"), "_onError": o.get("onError")},
+                  {**n["parameters"], "_alwaysOutputData": n.get("alwaysOutputData"), "_onError": n.get("onError")})
 print(f"\nBackup: {backup_dir}")
 if not APPLY:
     sys.exit(f"Dry run on {HOST}: nothing changed.")
 if nodes == live["nodes"]:
     sys.exit(f"{HOST} {CHAT_WF}: already up to date")
 back = put_workflow(live["id"], live, nodes, live["connections"])
-want = {n["name"]: (n["parameters"], n.get("alwaysOutputData")) for n in nodes}
+want = {n["name"]: (n["parameters"], n.get("alwaysOutputData"), n.get("onError")) for n in nodes}
 ok = len(back["nodes"]) == len(nodes) and back["active"] == live["active"] \
-    and all(want.get(x["name"]) == (x["parameters"], x.get("alwaysOutputData")) for x in back["nodes"])
+    and all(want.get(x["name"]) == (x["parameters"], x.get("alwaysOutputData"), x.get("onError")) for x in back["nodes"])
 print(f"{HOST} {CHAT_WF} ({live['id']}): read-back {'OK' if ok else 'MISMATCH'} (active={back['active']})")
 if not ok:
     sys.exit(f"STOP: restore with --restore {backup_dir} --apply")
