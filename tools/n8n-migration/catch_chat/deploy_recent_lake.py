@@ -48,13 +48,17 @@ CHAT_WF = "Gillbert - Catch Chat"
 # $1: the chatting angler's id (may be blank). The outing day is Central time (outing_today()).
 RECENT_SQL = """WITH me AS (SELECT NULLIF($1::text, '')::int AS id),
 on_outing AS (   -- 1. an outing the chatting angler headed out on today (on its crew by hand: "We're
-                 --    heading out" or "Add someone"); a lake they only caught on is tier 2's job, so a
-                 --    busier lake from this morning can't beat the one they moved to
+                 --    heading out" or "Add someone"); a lake they only caught on is tier 2's job. If they
+                 --    headed out on two lakes today (heading out on a second doesn't take them off the
+                 --    first), the most recent wins: when they joined, or their latest catch there
   SELECT w.name, 'outing' AS src
   FROM me
-  JOIN outing_crew(outing_today(), outing_today()) c ON c.angler_id = me.id AND c.added
-  JOIN bodies_of_water w ON w.id = c.lake_id AND w.status = 'Active'
-  ORDER BY c.fish + c.misses DESC, w.name
+  JOIN outing_anglers oa ON oa.angler_id = me.id
+  JOIN outings o ON o.id = oa.outing_id AND o.outing_date = outing_today()
+  JOIN bodies_of_water w ON w.id = o.body_of_water_id AND w.status = 'Active'
+  ORDER BY greatest(oa.added_at, (SELECT max(d.caught_when) FROM vw_catch_details d
+                                  WHERE d.angler_id = me.id AND d.body_of_water_id = o.body_of_water_id
+                                    AND d.caught_when >= now() - interval '12 hours')) DESC, w.name
   LIMIT 1),
 mine AS (        -- 2. their own last catch in the last 12 hours
   SELECT d.body_of_water_name AS name, 'mine' AS src
@@ -223,8 +227,15 @@ if RESTORE:
         old = json.load(open(os.path.join(RESTORE, f), encoding="utf-8"))
         live = get(f"/workflows/{old['id']}")
         back = put_workflow(old["id"], live, old["nodes"], old["connections"])
+        # Back on (or off) as it was in the backup, not as it is now: a deploy that failed after
+        # switching Catch Chat off must not stay off after its restore
+        if old["active"] and not back["active"]:
+            if HOST == "pi":
+                api.grant_pi_writes({("POST", f"/workflows/{old['id']}/activate"): 1}, time.time() + 600)
+            write("POST", f"/workflows/{old['id']}/activate")
+            back = get(f"/workflows/{old['id']}")
         want = {n["name"]: (n["parameters"], n.get("alwaysOutputData"), n.get("onError")) for n in old["nodes"]}
-        ok = len(back["nodes"]) == len(old["nodes"]) and all(
+        ok = back["active"] == old["active"] and len(back["nodes"]) == len(old["nodes"]) and all(
             want.get(x["name"]) == (x["parameters"], x.get("alwaysOutputData"), x.get("onError")) for x in back["nodes"])
         print(f"restored {old['name']} ({old['id']}): read-back {'OK' if ok else 'MISMATCH'} (active={back['active']})")
         if not ok:
