@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- icon.svg shrunk into the middle 80%, for Android's round and squircle crops ("maskable"). -->
+  <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f93cf"/><stop offset="1" stop-color="#bfe7f6"/></linearGradient></defs><rect width="512" height="512" fill="url(#s)"/>
+  <path d="M0 360 Q256 330 512 360 V512 H0 Z" fill="#f4fafe"/>
+  <g transform="translate(256 256) scale(0.78) translate(-246 -240)"><ellipse cx="200" cy="398" rx="70" ry="17" fill="#1f4a6e"/><ellipse cx="200" cy="394" rx="56" ry="11" fill="#2f78c2"/><g transform="translate(110 70) scale(5.2)"><line x1="17" y1="5" x2="17" y2="62" stroke="#17324a" stroke-width="3.2" stroke-linecap="round"/><path d="M18 7 L50 2 L51 33 L18 37 Z" fill="#f57c1f" stroke="#d4630f" stroke-width="1.6" stroke-linejoin="round"/><rect x="42" y="7" width="3" height="7" rx="1.5" fill="#fff" opacity="0.85" transform="rotate(-9 43.5 10.5)"/></g></g>
+</svg>

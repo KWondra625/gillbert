@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gillbert - On Your Phone</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <!-- Add to Home Screen (installs as an app). Every copy but the live site swaps in the "Gillbert Dev" name and icon at deploy: scripts/write-version.sh -->
+  <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
+  <meta name="theme-color" content="#5f93cf" />
+  <link rel="apple-touch-icon" href="./assets/app/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Gillbert" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/base.css" />
+  <link rel="stylesheet" href="./assets/topbar.css" />
+  <script src="./assets/settings.js"></script>
+  <script src="./assets/season.js"></script>
+  <!-- Same numbered step cards as Catch Notifications, its sibling page in the shack -->
+  <link rel="stylesheet" href="./assets/notifications.css" />
+  <link rel="stylesheet" href="./assets/home-screen.css" />
+</head>
+<body class="layout-open">
+  <div class="container">
+    <header class="topbar" id="topbar"></header>
+    <script src="./assets/topbar.js"></script>
+
+    <div class="page-head">
+      <span class="page-head-tile" aria-hidden="true">📲</span>
+      <div>
+        <p class="page-head-label">Your setup</p>
+        <h1>Gillbert on Your Phone</h1>
+      </div>
+    </div>
+
+    <!-- Which card shows is decided by home-screen.js: installed already, iPhone, Android, or a computer -->
+    <div class="step-card hs-status" id="installedCard" hidden>
+      <div class="step-header"><span class="hs-check" aria-hidden="true">✓</span><span class="step-title">You're all set</span></div>
+      <p>You're in the app version of Gillbert right now. It updates on its own, so there's nothing else to do.</p>
+    </div>
+
+    <div class="step-card hs-status" id="computerCard" hidden>
+      <div class="step-header"><span class="step-title">Open this page on your phone</span></div>
+      <p>Adding Gillbert to a home screen is done on the phone itself. Open Gillbert on your phone, then the shack menu, then <strong>Gillbert on your phone</strong>.</p>
+    </div>
+
+    <div class="step-card hs-intro" id="introCard">
+      <img class="hs-icon" src="./assets/app/apple-touch-icon.png" alt="" width="60" height="60" />
+      <p>Put Gillbert on your home screen and it opens like an app: its own icon, full screen, no address bar. It's still the same Gillbert and updates itself. Nothing to download from an app store.</p>
+    </div>
+
+    <section id="iosSteps" hidden>
+      <div class="step-card">
+        <div class="step-header"><span class="step-number">1</span><span class="step-title">Tap Share</span></div>
+        <p><span id="shareBrowser">In Safari</span>, tap the Share button
+          <svg class="hs-share" viewBox="0 0 16 18" role="img" aria-label="Share"><path d="M8 1v11M4.5 4.5 8 1l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 7H2.5v10h11V7H11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span id="shareWhere">at the bottom of the screen</span>.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-number">2</span><span class="step-title">Add to Home Screen</span></div>
+        <p>Scroll down the list and tap <strong>Add to Home Screen</strong>. Leave the name as is and tap <strong>Add</strong>.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-number">3</span><span class="step-title">Open it and sign in once more</span></div>
+        <p>Open Gillbert from its new icon. Your iPhone keeps the app separate from Safari, so it asks for the email code one more time, and who you are.</p>
+      </div>
+    </section>
+
+    <section id="androidSteps" hidden>
+      <div class="step-card" id="androidButtonCard" hidden>
+        <div class="step-header"><span class="step-number">1</span><span class="step-title">Tap Install</span></div>
+        <p>Your phone asks to confirm. Tap <strong>Install</strong> again.</p>
+        <button class="primary-button" id="installButton" type="button">Install Gillbert</button>
+      </div>
+      <div class="step-card" id="androidMenuCard">
+        <div class="step-header"><span class="step-number">1</span><span class="step-title">Use your browser's menu</span></div>
+        <p>In Chrome, tap the <strong>⋮</strong> menu at the top right, then <strong>Add to Home screen</strong> or <strong>Install app</strong>, then <strong>Install</strong>.</p>
+        <p>On a Samsung phone's own browser, tap <strong>☰</strong> at the bottom, then <strong>Add page to</strong>, then <strong>Home screen</strong>.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-number">2</span><span class="step-title">Open it from your home screen</span></div>
+        <p>Gillbert's icon lands on your home screen. Open it from there from now on.</p>
+      </div>
+    </section>
+
+    <details class="step-card hs-other" id="otherPhone">
+      <summary id="otherPhoneSummary">Steps for another phone</summary>
+      <p><strong>iPhone:</strong> in Safari, tap Share, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</p>
+      <p><strong>Android:</strong> in Chrome, tap <strong>⋮</strong>, then <strong>Add to Home screen</strong> or <strong>Install app</strong>.</p>
+    </details>
+  </div>
+
+  <script src="./assets/config.js"></script>
+  <script src="./assets/home-screen.js"></script>
+  <script src="./assets/admin.js"></script>
+</body>
+</html>
