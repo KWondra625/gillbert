@@ -39,4 +39,14 @@ window.GILLBERT_BUILD = {
 EOF
 
 echo "version.js: v${major:-?}.${build:-?} ${commit:0:7} ${branch}"
+
+# Add to Home Screen: only the live site (built from main) installs as "Gillbert". Every other
+# Pages build (develop, previews) installs as "Gillbert Dev" with the DEV-band icon, so the two
+# can't be mixed up on a phone. Only inside a Pages build: a run by hand leaves the files alone.
+if [ -n "${CF_PAGES:-}" ] && [ "$branch" != "main" ]; then
+  cp src/manifest-dev.webmanifest src/manifest.webmanifest
+  cp src/assets/app/apple-touch-icon-dev.png src/assets/app/apple-touch-icon.png
+  sed -i 's|<meta name="apple-mobile-web-app-title" content="Gillbert" />|<meta name="apple-mobile-web-app-title" content="Gillbert Dev" />|' src/*.html
+  echo "app icon: Gillbert Dev (${branch})"
+fi
 exit 0

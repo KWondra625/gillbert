@@ -1,0 +1,16 @@
+{
+  "name": "Gillbert Dev",
+  "short_name": "Gillbert Dev",
+  "description": "Gillbert on Staging data, for testing.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#5f93cf",
+  "theme_color": "#5f93cf",
+  "icons": [
+    { "src": "assets/app/icon-192-dev.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icon-512-dev.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icon-maskable-512-dev.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

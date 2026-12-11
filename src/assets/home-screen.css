@@ -1,0 +1,19 @@
+/* Gillbert on Your Phone. The numbered step cards come from notifications.css (its sibling page). */
+[hidden] { display: none !important; }
+
+.hs-intro { display: flex; gap: 14px; align-items: center; border-top-color: var(--gb-signal); }
+.hs-intro p { margin: 0; }
+.hs-icon { width: 60px; height: 60px; border-radius: 14px; flex: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+
+.hs-share { width: 16px; height: 18px; vertical-align: -3px; color: var(--gb-accent-strong); }
+
+.hs-status { border-top-color: #2e9e5b; }
+.hs-check {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%; background: #2e9e5b; color: #fff; font-weight: 700;
+}
+
+.hs-other summary { cursor: pointer; font-weight: 600; color: #1e293b; min-height: 28px; }
+.hs-other[open] summary { margin-bottom: 10px; }
+.hs-other p:last-child { margin-bottom: 0; }
+#installButton { margin-top: 4px; }

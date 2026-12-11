@@ -14,12 +14,13 @@ Gillbert started as a single n8n chat window and a Raspberry Pi, and has slowly 
 - **Fish of Fame.** Leaderboards for biggest catches, per-species records, and top anglers, for all time, this season or last season.
 - **Photos & videos just work.** Upload straight from your phone; Apple's HEIC/MOV formats are converted automatically so everyone can view them, with thumbnails for fast pages.
 - **A buzz for every catch.** Optional phone notifications when someone logs a fish, a "Remember when?" throwback on the home page, and a look that changes with the season (hard water and open water).
+- **On your phone like an app.** Add Gillbert to your home screen and it opens full screen with its own icon; "Gillbert on your phone" in the shack shows the steps for your phone.
 - **Attribution, done lightly.** Catches, media and gear remember who logged them. Anglers can edit their own catches until a catch is marked verified.
 - **Admin mode** hidden in plain sight, for the handful of destructive or tidy-up actions: editing, deleting and verifying catches, media housekeeping, gear tags, and reading past Catch Chat and Ask Gillbert conversations (Chat History).
 
 ## How it's built
 
-Deliberately simple: no framework, no bundler. Just HTML, CSS, and vanilla JS, one self-contained page per feature. The only build step is a one-line script that stamps the version and commit into the deployed site.
+Deliberately simple: no framework, no bundler. Just HTML, CSS, and vanilla JS, one self-contained page per feature. The only build step is a small script that stamps the version and commit into the deployed site, and on every copy but the live site swaps in the "Gillbert Dev" home-screen name and icon.
 
 - **Frontend**: static pages hosted on Cloudflare Pages
 - **Backend**: n8n workflows, self-hosted, with a separate Staging server for testing changes before they go live
